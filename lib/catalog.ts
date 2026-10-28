@@ -85,3 +85,10 @@ export const METERS: MeterInfo[] = [
 ];
 
 export const DELTA_METERS: DeltaMeterId[] = ['risk', 'speed', 'trust', 'value'];
+
+/** Illustrative running cost of 1,000 tasks on each rung (LLM and agent at the default model size). */
+export function costPer1000(tier: TierId): number {
+  if (tier === 'none' || tier === 'automation' || tier === 'ml') return TIER_CALL_COST[tier] * 1000;
+  const base = MODELS[DEFAULT_MODEL].pricePerCall * 1000;
+  return tier === 'agent' ? base * AGENT_CALL_MULTIPLIER : base;
+}

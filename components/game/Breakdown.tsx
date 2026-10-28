@@ -2,7 +2,11 @@ import { clsx } from "clsx";
 import { Button } from "@/components/ui/Button";
 import { Actions, Eyebrow, Lead, Reveal, Stage, StageTitle } from "@/components/game/Stage";
 import { TIERS, tierName } from "@/lib/catalog";
+import { NexSays } from "@/components/game/Nex";
+import { ProcessMap } from "@/components/viz/ProcessMap";
+import { TierMix } from "@/components/viz/TierMix";
 import { fitOf, noModelSteps } from "@/lib/engine";
+import { nexForStep, nexForSummary } from "@/lib/nex";
 import { TIER_CLASSES } from "@/lib/theme";
 import type { Mission, Run, TierId } from "@/lib/types";
 
@@ -13,11 +17,12 @@ interface Props {
   onNext: () => void;
 }
 
+// Nex gives the reaction; the panel explains the rung.
 const FIT_COPY = {
-  ideal: { tone: "good", title: "Spot on." },
-  acceptable: { tone: "ok", title: "Reasonable call." },
-  over: { tone: "nudge", title: "Not quite: this climbs higher than it needs to." },
-  under: { tone: "nudge", title: "Not quite: AI would add real value here." },
+  ideal: { tone: "good", title: "Why this rung fits" },
+  acceptable: { tone: "ok", title: "Reasonable. Why the recommended rung fits better" },
+  over: { tone: "nudge", title: "Not quite: this climbs higher than it needs to" },
+  under: { tone: "nudge", title: "Not quite: AI would add real value here" },
 } as const;
 
 export function Breakdown({ mission, run, onChoose, onNext }: Props) {
@@ -27,6 +32,7 @@ export function Breakdown({ mission, run, onChoose, onNext }: Props) {
     const none = noModelSteps(mission, run);
     return (
       <Stage>
+        <NexSays moment={nexForSummary(none, total)} size={84} glow className="mb-5" />
         <Eyebrow>Break it down · complete</Eyebrow>
         <StageTitle>
           {none} of {total} steps need no model.
@@ -36,25 +42,10 @@ export function Breakdown({ mission, run, onChoose, onNext }: Props) {
             ? "This idea barely needs AI. That is a good outcome, not a failure."
             : "AI belongs in a few places, not everywhere. Next, the real world pushes back: data, cost, rules and people."}
         </Lead>
-        <ol className="mt-5 grid gap-1.5">
-          {mission.steps.map((s) => {
-            const t = run.stepTiers[s.id]!;
-            return (
-              <li key={s.id} className="flex items-center justify-between gap-3 rounded-xl border px-3 py-2.5">
-                <span>{s.name}</span>
-                <span
-                  className={clsx(
-                    "shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold",
-                    TIER_CLASSES[t].soft,
-                    TIER_CLASSES[t].text
-                  )}
-                >
-                  {tierName(t)}
-                </span>
-              </li>
-            );
-          })}
-        </ol>
+        <div className="mt-6 grid gap-5">
+          <ProcessMap mission={mission} run={run} />
+          <TierMix mission={mission} run={run} />
+        </div>
         <Actions>
           <Button onClick={onNext} autoFocus>
             Start the decisions
@@ -71,6 +62,8 @@ export function Breakdown({ mission, run, onChoose, onNext }: Props) {
 
   return (
     <Stage>
+      <NexSays moment={nexForStep(first ? fitOf(step, first) : null)} className="mb-5" />
+      <ProcessMap mission={mission} run={run} current={run.stepIndex} className="mb-5" />
       <Eyebrow>
         Break it down · step {run.stepIndex + 1} of {total}
       </Eyebrow>

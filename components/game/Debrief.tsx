@@ -5,6 +5,12 @@ import { clsx } from "clsx";
 import { Button } from "@/components/ui/Button";
 import { Actions, Eyebrow, Stage, StageTitle } from "@/components/game/Stage";
 import { Meters } from "@/components/game/Meters";
+import { NexSays } from "@/components/game/Nex";
+import { Icon } from "@/components/ui/Icon";
+import { CostBar } from "@/components/viz/CostBar";
+import { ProcessMap } from "@/components/viz/ProcessMap";
+import { TierMix } from "@/components/viz/TierMix";
+import { nexForVerdict } from "@/lib/nex";
 import { METERS, tierName } from "@/lib/catalog";
 import { ctxOf, fitOf, meters, monthlyCost, noModelSteps, optionInsight, recommendedId, verdict } from "@/lib/engine";
 import { decisionRecord } from "@/lib/record";
@@ -23,7 +29,7 @@ const VERDICT_TEXT = { ready: "text-success", workable: "text-warning", rework: 
 function Stat({ value, label }: { value: string; label: string }) {
   return (
     <div className="grid rounded-xl border p-3.5">
-      <span className="text-2xl font-bold tabular-nums">{value}</span>
+      <span className="font-mono text-2xl font-semibold tabular-nums">{value}</span>
       <span className="text-sm text-muted">{label}</span>
     </div>
   );
@@ -32,7 +38,11 @@ function Stat({ value, label }: { value: string; label: string }) {
 function Call({ what, yours, rec, why }: { what: string; yours: string; rec?: string; why?: string }) {
   return (
     <li className={clsx("grid gap-0.5 rounded-xl border border-l-4 px-3 py-2.5 text-sm", rec ? "border-l-warning" : "border-l-success")}>
-      <span className="text-[0.7rem] font-bold uppercase tracking-wider text-muted">{what}</span>
+      <span className="flex items-center gap-1.5 text-[0.7rem] font-bold uppercase tracking-wider text-muted">
+        <Icon name={rec ? "redo" : "check"} size={13} className={rec ? "text-warning" : "text-success"} />
+        <span className="sr-only">{rec ? "Differs from recommended:" : "Matches recommended:"}</span>
+        {what}
+      </span>
       <span className="font-semibold">{yours}</span>
       {rec && <span className="font-semibold text-warning">Recommended: {rec}</span>}
       {why && <span className="text-muted">{why}</span>}
@@ -71,6 +81,12 @@ export function Debrief({ mission, run, previous, onReplay, onHome }: Props) {
 
   return (
     <Stage className="debrief">
+      <NexSays
+        moment={nexForVerdict(v.level, v.weak.map((id) => METERS.find((x) => x.id === id)!.name))}
+        size={96}
+        glow={v.level === "ready"}
+        className="mb-5"
+      />
       <Eyebrow>Mission debrief · {mission.title}</Eyebrow>
       <StageTitle className={clsx("verdict", VERDICT_TEXT[v.level])}>{v.headline}</StageTitle>
       {v.weak.length > 0 && (
@@ -86,18 +102,34 @@ export function Debrief({ mission, run, previous, onReplay, onHome }: Props) {
         <Stat value={`${onTarget}/${mission.steps.length}`} label="first ladder calls on target" />
       </div>
 
-      <div className="mt-4">
-        <Meters values={m} />
-        {previous && (
-          <p className="mt-2 text-sm text-muted">Last run: {METERS.map((x) => `${x.name} ${previous[x.id]}`).join(" · ")}</p>
-        )}
+      <div className="mt-6 grid gap-5 lg:grid-cols-2">
+        <section className="rounded-2xl border p-4">
+          <h3 className="mb-3 font-display text-lg font-semibold">Scorecard</h3>
+          <Meters values={m} previous={previous} framed={false} />
+          {previous && (
+            <p className="mt-2 flex items-center gap-2 text-xs text-muted">
+              <span className="inline-block h-3 w-0.5 rounded-full border border-foreground/60 bg-surface" aria-hidden="true" />
+              Hollow ticks mark your last run: {METERS.map((x) => `${x.name} ${previous[x.id]}`).join(" · ")}
+            </p>
+          )}
+        </section>
+        <section className="grid content-start gap-5 rounded-2xl border p-4">
+          <h3 className="font-display text-lg font-semibold">Where the AI went</h3>
+          <TierMix mission={mission} run={run} />
+          <CostBar cost={cost} budget={mission.budgetMonthly} />
+        </section>
       </div>
+
+      <section className="mt-5">
+        <h3 className="mb-2 font-display text-lg font-semibold">Your pipeline</h3>
+        <ProcessMap mission={mission} run={run} />
+      </section>
 
       <blockquote className="mt-5 rounded-xl border-l-4 border-accent bg-surface-2 px-4 py-3.5 font-medium">
         {mission.lesson}
       </blockquote>
 
-      <h3 className="mb-2 mt-6 font-bold">Your calls vs recommended</h3>
+      <h3 className="mb-2 mt-6 font-display text-lg font-semibold">Your calls vs recommended</h3>
       <ul className="grid gap-1.5">
         {mission.steps.map((s) => {
           const t = run.stepTiers[s.id]!;

@@ -28,7 +28,7 @@ export function Eyebrow({ children }: { children: ReactNode }) {
 }
 
 export function StageTitle({ children, className }: { children: ReactNode; className?: string }) {
-  return <h2 className={clsx("text-balance text-2xl font-bold leading-tight sm:text-3xl", className)}>{children}</h2>;
+  return <h2 className={clsx("text-balance font-display text-2xl font-semibold leading-tight sm:text-3xl", className)}>{children}</h2>;
 }
 
 export function Lead({ children }: { children: ReactNode }) {

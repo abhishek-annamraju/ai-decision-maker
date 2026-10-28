@@ -6,10 +6,23 @@ import { clsx } from "clsx";
 import { METERS } from "@/lib/catalog";
 import { meterStatus } from "@/lib/engine";
 import { STATUS_CLASSES } from "@/lib/theme";
+import { Icon } from "@/components/ui/Icon";
 import type { MeterId } from "@/lib/types";
 
 /** The five meters. A short-lived delta badge shows what the last choice changed. */
-export function Meters({ values, compact = false }: { values: Record<MeterId, number>; compact?: boolean }) {
+export function Meters({
+  values,
+  previous,
+  compact = false,
+  framed = true,
+}: {
+  values: Record<MeterId, number>;
+  /** Last run's values, drawn as hollow ticks on each track (debrief comparison). */
+  previous?: Record<MeterId, number> | null;
+  compact?: boolean;
+  /** Draw its own panel. Off when a parent section already frames it. */
+  framed?: boolean;
+}) {
   const reduce = useReducedMotion();
   // Track the last values seen and what changed, adjusting state during render when the values change
   // (compared by content: the parent recomputes the object every render).
@@ -35,7 +48,10 @@ export function Meters({ values, compact = false }: { values: Record<MeterId, nu
   return (
     <section
       aria-label="Meters"
-      className={clsx(compact ? "grid grid-cols-5 gap-2" : "grid gap-3 rounded-2xl border bg-surface p-4")}
+      className={clsx(
+        compact ? "grid grid-cols-5 gap-2" : "grid gap-3",
+        !compact && framed && "rounded-2xl border bg-surface p-4"
+      )}
     >
       {METERS.map((m) => {
         const v = values[m.id];
@@ -46,7 +62,10 @@ export function Meters({ values, compact = false }: { values: Record<MeterId, nu
         return (
           <div key={m.id} title={m.help} className="grid gap-1">
             <div className={clsx("flex justify-between font-semibold", compact ? "flex-col text-xs" : "text-sm")}>
-              <span>{m.name}</span>
+              <span className="inline-flex items-center gap-1.5">
+                {!compact && <Icon name={m.id} size={15} className="text-muted" />}
+                {m.name}
+              </span>
               <span className="inline-flex items-center gap-2 tabular-nums">
                 <AnimatePresence>
                   {!compact && d !== undefined && (
@@ -74,7 +93,7 @@ export function Meters({ values, compact = false }: { values: Record<MeterId, nu
               aria-valuemax={100}
               aria-valuenow={v}
               aria-valuetext={`${v}, ${s.label}`}
-              className="h-2 overflow-hidden rounded-full bg-surface-2"
+              className="relative h-2 rounded-full bg-surface-2"
             >
               <div
                 className={clsx(
@@ -83,6 +102,14 @@ export function Meters({ values, compact = false }: { values: Record<MeterId, nu
                 )}
                 style={{ transform: `scaleX(${v / 100})` }}
               />
+              {previous && (
+                <span
+                  aria-hidden="true"
+                  title={`Last run: ${previous[m.id]}`}
+                  className="absolute -top-1 -bottom-1 w-0.5 -translate-x-1/2 rounded-full border border-foreground/60 bg-surface"
+                  style={{ left: `${previous[m.id]}%` }}
+                />
+              )}
             </div>
             {!compact && (
               <span className={clsx("text-right text-[0.7rem] font-bold uppercase tracking-wider", s.text)}>

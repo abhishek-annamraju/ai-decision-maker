@@ -2,9 +2,8 @@ import { clsx } from "clsx";
 import { DEFAULT_MODEL, ENVS, MODELS, TIERS, TIER_INDEX } from "@/lib/catalog";
 import { ctxOf, monthlyCost, noModelSteps, usesGenAI, usesModels } from "@/lib/engine";
 import { TIER_CLASSES } from "@/lib/theme";
+import { CostBar } from "@/components/viz/CostBar";
 import type { Mission, Run } from "@/lib/types";
-
-const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
 
 function Slot({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -20,11 +19,10 @@ export function BuildPanel({ mission, run }: { mission: Mission; run: Run }) {
   const cost = monthlyCost(mission, run);
   const ctx = ctxOf(run);
   const allDecided = mission.steps.every((s) => run.stepTiers[s.id]);
-  const over = cost.total > mission.budgetMonthly;
 
   return (
     <section aria-label="Your build" className="rounded-2xl border bg-surface p-4 text-sm">
-      <h2 className="mb-2.5 font-bold">Your build</h2>
+      <h2 className="mb-2.5 font-display text-lg font-semibold">Your build</h2>
 
       <ol className="grid gap-1.5">
         {mission.steps.map((s) => {
@@ -88,18 +86,8 @@ export function BuildPanel({ mission, run }: { mission: Mission; run: Run }) {
         </Slot>
       </dl>
 
-      <div className={clsx("mt-3.5 rounded-xl bg-surface-2 p-3", over && "ring-2 ring-danger")}>
-        <div className="flex items-baseline justify-between">
-          <span>Est. monthly cost</span>
-          <strong className="text-xl tabular-nums">{usd(cost.total)}</strong>
-        </div>
-        <div className="tabular-nums text-muted">
-          Budget {usd(mission.budgetMonthly)}
-          {over && <span className="font-bold text-danger"> · over budget</span>}
-        </div>
-        <div className="tabular-nums text-muted">
-          Models {usd(cost.models)} · Hosting {usd(cost.hosting)} · Add-ons {usd(cost.addOns)}
-        </div>
+      <div className="mt-4 border-t pt-3.5">
+        <CostBar cost={cost} budget={mission.budgetMonthly} compact />
       </div>
     </section>
   );

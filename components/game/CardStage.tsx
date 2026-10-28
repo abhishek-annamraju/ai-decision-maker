@@ -5,8 +5,21 @@ import { clsx } from "clsx";
 import { Button } from "@/components/ui/Button";
 import { Pill } from "@/components/ui/Card";
 import { Actions, Eyebrow, Lead, Reveal, Stage, StageTitle } from "@/components/game/Stage";
-import { ctxOf, lockReason, nextCard, optionInsight, recommendedId, remainingCards } from "@/lib/engine";
-import type { CardKind, Ctx, Mission, Run } from "@/lib/types";
+import { NexSays } from "@/components/game/Nex";
+import { Icon, leverIcon } from "@/components/ui/Icon";
+import { ImpactStrip } from "@/components/viz/ImpactStrip";
+import {
+  ctxOf,
+  lockReason,
+  meters,
+  monthlyCost,
+  nextCard,
+  optionInsight,
+  recommendedId,
+  remainingCards,
+} from "@/lib/engine";
+import { nexForCard } from "@/lib/nex";
+import type { CardKind, Ctx, MeterId, Mission, Run } from "@/lib/types";
 
 interface Props {
   mission: Mission;
@@ -27,6 +40,9 @@ interface Reveal {
   optionId: string;
   /** Context the choice was made in, so locks and advice reflect that moment. */
   ctx: Ctx;
+  /** Meters and cost just before the choice, for the before → after strip. */
+  before: Record<MeterId, number>;
+  costBefore: number;
 }
 
 export function CardStage({ mission, run, onAnswer, onFinish }: Props) {
@@ -57,9 +73,16 @@ export function CardStage({ mission, run, onAnswer, onFinish }: Props) {
   const total = Math.max(answered + remainingCards(mission, run), position);
   const chosen = reveal ? card.options.find((o) => o.id === reveal.optionId)! : null;
   const followUp = nextCard(mission, run);
+  const outcome = !chosen ? null : !recId ? "scene" : recId === chosen.id ? "recommended" : "tradeoff";
 
   const choose = (optionId: string) => {
-    setReveal({ cardId: card.id, optionId, ctx: ctxOf(run) });
+    setReveal({
+      cardId: card.id,
+      optionId,
+      ctx: ctxOf(run),
+      before: meters(mission, run),
+      costBefore: monthlyCost(mission, run).total,
+    });
     onAnswer(card.id, optionId);
   };
 
@@ -70,11 +93,15 @@ export function CardStage({ mission, run, onAnswer, onFinish }: Props) {
 
   return (
     <Stage key={card.id} className={clsx(card.kind === "curveball" && "border-warning/50")}>
+      <NexSays moment={nexForCard(card, outcome)} className="mb-5" />
       <Eyebrow>
         <Pill tone={KIND[card.kind].tone} className="uppercase tracking-wider">
           {KIND[card.kind].label}
         </Pill>
-        <span className="text-foreground">{card.lever}</span>
+        <span className="inline-flex items-center gap-1.5 text-foreground">
+          <Icon name={leverIcon(card.lever)} size={15} className="text-accent" />
+          {card.lever}
+        </span>
         <span className="ml-auto tabular-nums">
           Card {position} of {total}
         </span>
@@ -123,7 +150,7 @@ export function CardStage({ mission, run, onAnswer, onFinish }: Props) {
       {chosen && (
         <Reveal
           tone={!recId || recId === chosen.id ? "good" : "nudge"}
-          title={!recId ? "Scene set." : recId === chosen.id ? "Strong call." : "Trade-off taken."}
+          title={outcome === "scene" ? "What this means" : outcome === "recommended" ? "Why it works" : "The trade-off"}
         >
           <p>{optionInsight(chosen, ctx)}</p>
           {recId && recId !== chosen.id && (
@@ -131,6 +158,14 @@ export function CardStage({ mission, run, onAnswer, onFinish }: Props) {
               Recommended here: “{card.options.find((o) => o.id === recId)!.label}”
             </p>
           )}
+          <div className="mt-2">
+            <ImpactStrip
+              before={reveal!.before}
+              after={meters(mission, run)}
+              costBefore={reveal!.costBefore}
+              costAfter={monthlyCost(mission, run).total}
+            />
+          </div>
           <Actions>
             <Button onClick={next} autoFocus>
               {followUp ? "Next card" : "Finish"}

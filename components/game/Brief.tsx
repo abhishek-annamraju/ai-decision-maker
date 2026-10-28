@@ -1,10 +1,15 @@
 import { Button } from "@/components/ui/Button";
 import { Actions, Eyebrow, Lead, Stage, StageTitle } from "@/components/game/Stage";
+import { NexSays } from "@/components/game/Nex";
+import { ProcessMap } from "@/components/viz/ProcessMap";
+import { newRun } from "@/lib/engine";
+import { nexForBrief } from "@/lib/nex";
 import type { Mission } from "@/lib/types";
 
 export function Brief({ mission, onStart }: { mission: Mission; onStart: () => void }) {
   return (
     <Stage>
+      <NexSays moment={nexForBrief(mission)} className="mb-5" />
       <Eyebrow>Mission brief · {mission.team}</Eyebrow>
       <StageTitle>{mission.title}</StageTitle>
       <Lead>{mission.tagline}</Lead>
@@ -35,6 +40,9 @@ export function Brief({ mission, onStart }: { mission: Mission; onStart: () => v
           <dd className="font-bold">${mission.budgetMonthly.toLocaleString("en-US")} / month</dd>
         </div>
       </dl>
+
+      <h3 className="mb-2 mt-6 font-bold">The idea, as steps</h3>
+      <ProcessMap mission={mission} run={newRun(mission)} />
 
       <p className="mt-5 text-sm text-muted">
         First, break the idea into steps and place each on the AI ladder. Then the real world pushes back: data rules,

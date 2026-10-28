@@ -17,8 +17,8 @@ async function play(page, missionTitle, tierPicks, cardPicks, tag) {
 
   for (const tier of tierPicks) {
     await page.getByRole('button', { name: new RegExp(`^${tier}`) }).click();
-    await page.getByRole('status').waitFor();
     const next = page.getByRole('button', { name: /Next step|See the breakdown/ });
+    await next.waitFor();
     if (shots && tier === tierPicks[1]) await page.screenshot({ path: `${shots}/${tag}-1-step.png`, fullPage: true });
     await next.click();
   }
@@ -35,7 +35,7 @@ async function play(page, missionTitle, tierPicks, cardPicks, tag) {
     const pick = cardPicks[i];
     const target = pick ? options.filter({ hasText: pick }).first() : options.first();
     await target.click();
-    await page.getByRole('status').waitFor();
+    await page.getByText('What this changed').or(page.getByText('No change to the meters')).waitFor();
     if (shots && i === 1) await page.screenshot({ path: `${shots}/${tag}-3-card.png`, fullPage: true });
     const btn = page.getByRole('button', { name: /Next card|Finish/ });
     const label = await btn.innerText();

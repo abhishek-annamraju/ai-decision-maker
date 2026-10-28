@@ -1,54 +1,71 @@
 @import "tailwindcss";
 
 /* Same token names as our other apps, so shared primitives (Card, Pill, Button) work unchanged.
+   Palette follows ai-idea-validator's warm editorial look (Nex's home): paper and ink, indigo accent.
    Light by default, dark when the OS asks for it. */
 :root {
   color-scheme: light dark;
-  --background: #f5f6f8;
-  --surface: #ffffff;
-  --surface-2: #eef0f4;
-  --border: #dde1e8;
-  --foreground: #161a21;
-  --muted: #5b6372;
-  --accent: #3b4fd8;
-  --accent-soft: rgba(59, 79, 216, 0.1);
+  --background: #f7f4ee;
+  --surface: #fffdf8;
+  --surface-2: #f1ece3;
+  --border: #e7e3db;
+  --foreground: #17202a;
+  --muted: #5a6676;
+  --accent: #6257d9;
+  --accent-soft: #eae8fa;
   --accent-contrast: #ffffff;
-  --accent-2: #0f9488;
-  --accent-2-soft: rgba(15, 148, 136, 0.12);
-  --success: #1a7f4b;
-  --success-soft: rgba(26, 127, 75, 0.12);
-  --warning: #a35f00;
-  --warning-soft: rgba(163, 95, 0, 0.12);
-  --danger: #c2362f;
-  --danger-soft: rgba(194, 54, 47, 0.12);
-  --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.05), 0 4px 16px rgba(0, 0, 0, 0.04);
+  --accent-2: #2b7f7b;
+  --accent-2-soft: #e1f0ef;
+  --success: #3f7a57;
+  --success-soft: #e1eae2;
+  --warning: #a8690f;
+  --warning-soft: #f8ecd5;
+  --danger: #c0503f;
+  --danger-soft: #f6dfdb;
+  --card-shadow: 0 1px 2px rgba(23, 32, 42, 0.04), 0 8px 30px -12px rgba(23, 32, 42, 0.18);
 
-  /* The AI ladder: cool at the bottom, hotter as you climb. */
-  --tier-none: #64748b;
-  --tier-automation: #0f9488;
-  --tier-ml: #2f6fd6;
-  --tier-llm: #7c4ddb;
-  --tier-agent: #c2417f;
+  /* The AI ladder, as chart marks. Validated with the dataviz palette checker (adjacent CVD + contrast);
+     contrast is in the relief band for two slots, so every tier mark ships with a visible text label. */
+  --tier-none: #1baf7a;
+  --tier-automation: #2a78d6;
+  --tier-ml: #eb6834;
+  --tier-llm: #6250d6;
+  --tier-agent: #e87ba4;
+
+  /* Cost parts (models, hosting, add-ons): one ink hue in three validated steps. */
+  --cost-1: #243447;
+  --cost-2: #5a6b80;
+  --cost-3: #9aa7b6;
 
   @media (prefers-color-scheme: dark) {
-    --background: #0f1217;
-    --surface: #171b22;
-    --surface-2: #1f242d;
-    --border: #2a303b;
-    --foreground: #e8ebf0;
-    --muted: #9aa3b2;
-    --accent: #8c9bff;
-    --accent-soft: rgba(140, 155, 255, 0.14);
-    --accent-contrast: #0f1217;
-    --accent-2: #4fd1c5;
-    --accent-2-soft: rgba(79, 209, 197, 0.14);
-    --success: #4ccf8a;
-    --success-soft: rgba(76, 207, 138, 0.14);
-    --warning: #f0b04a;
-    --warning-soft: rgba(240, 176, 74, 0.14);
-    --danger: #ff7b72;
-    --danger-soft: rgba(255, 123, 114, 0.14);
+    --background: #12161c;
+    --surface: #1c2129;
+    --surface-2: #252b35;
+    --border: #323a46;
+    --foreground: #eceef2;
+    --muted: #a3adbb;
+    --accent: #9c93f0;
+    --accent-soft: rgba(156, 147, 240, 0.16);
+    --accent-contrast: #12161c;
+    --accent-2: #5cc4bf;
+    --accent-2-soft: rgba(92, 196, 191, 0.14);
+    --success: #6fc08f;
+    --success-soft: rgba(111, 192, 143, 0.14);
+    --warning: #e5a84b;
+    --warning-soft: rgba(229, 168, 75, 0.14);
+    --danger: #ee8576;
+    --danger-soft: rgba(238, 133, 118, 0.14);
     --card-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 14px 34px -14px rgba(0, 0, 0, 0.6);
+
+    --tier-none: #199e70;
+    --tier-automation: #3987e5;
+    --tier-ml: #d95926;
+    --tier-llm: #9085e9;
+    --tier-agent: #d55181;
+
+    --cost-1: #e8ecf2;
+    --cost-2: #a9b4c3;
+    --cost-3: #6b7a8f;
   }
 }
 
@@ -72,6 +89,10 @@
   --color-tier-ml: var(--tier-ml);
   --color-tier-llm: var(--tier-llm);
   --color-tier-agent: var(--tier-agent);
+  --color-cost-1: var(--cost-1);
+  --color-cost-2: var(--cost-2);
+  --color-cost-3: var(--cost-3);
+  --font-display: var(--font-display);
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);
 }
@@ -117,5 +138,25 @@
 @media print {
   .no-print {
     display: none !important;
+  }
+}
+
+/* Nex idles: a slow float plus a gentle breathe (same feel as in ai-idea-validator). Scoped to Nex. */
+@keyframes nex-float {
+  0%, 100% { transform: translateY(0); }
+  50% { transform: translateY(-6px); }
+}
+@keyframes nex-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.035); }
+}
+.nex-float {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: nex-float 4.2s ease-in-out infinite;
+  }
+}
+.nex-breathe {
+  @media (prefers-reduced-motion: no-preference) {
+    animation: nex-breathe 3.4s ease-in-out infinite;
   }
 }
