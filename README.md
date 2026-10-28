@@ -1,0 +1,56 @@
+# AI Fit
+
+A short decision game: **before we spend on AI, decide where it pays for itself.**
+
+Pick an internal idea, break it into steps, and place each step on the AI ladder:
+
+**No AI → Automation workflow → Specialist ML → LLM → Agent**
+
+Then the real world pushes back with scenario cards: data sensitivity, hosting, geopolitics and data residency, model size and cost, quality and evaluation, vendor churn, build vs buy, and people's fears. Every choice moves five meters (Budget, Risk, Speed, Trust, Value) and updates a live build with an estimated monthly cost. The debrief gives a verdict and a one-page decision record you can paste into Confluence.
+
+The deck evolves: what you answer decides which cards come next. For example, saying a bid contains CUI locks the public API, and only then brings in the geopolitics card. Keeping AI out of the commission mission skips the hosting question entirely.
+
+## Missions
+
+| Mission | Team | What it teaches |
+|---|---|---|
+| RFP & security questionnaire answers | Proposals & sales | Search does the heavy lifting; data rules decide hosting before anyone picks a model |
+| Sales call → CRM update | Sales | Specialist ML and automation do most of the work; consent law and use of data on people are the real risks |
+| Sales commission calculation | Finance ops | Pay must be exact and auditable, so **no AI wins** |
+
+The company is fictional and the data is synthetic. Costs are illustrative estimates for comparing options, not vendor quotes.
+
+## Run it
+
+```bash
+npm install
+```
+
+```bash
+npm run dev
+```
+
+## Checks
+
+```bash
+npm test
+```
+
+```bash
+npm run build
+```
+
+The browser smoke test plays two missions on desktop and mobile widths and fails on console errors. It needs Playwright and a running preview server (`npx vite preview --port 4173`):
+
+```bash
+npm run e2e
+```
+
+## How it is built
+
+- `src/engine/`: pure game logic: types, scoring, cost model, card branching, decision record. Unit-tested in `engine.test.ts`.
+- `src/data/catalog.ts`: the ladder, model tiers, hosting environments, prices and meters.
+- `src/data/missions/`: each mission is plain data (steps, cards, options, effects). Add a mission by adding a file and listing it in `index.ts`.
+- `src/components/`: React screens: home, brief, breakdown, cards, debrief, meters and the live build panel.
+
+The production build in `dist/` is static and can be hosted anywhere.
