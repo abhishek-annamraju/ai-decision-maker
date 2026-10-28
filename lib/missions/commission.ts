@@ -6,6 +6,7 @@ const rulesUseGenAI = (ctx: Ctx) => ctx.stepTiers.rules === 'llm' || ctx.stepTie
 export const commission: Mission = {
   id: 'commission',
   title: 'Sales commission calculation',
+  short: 'Commission calculation',
   tagline: 'Finance spends four days a month on commission spreadsheets.',
   team: 'Finance operations',
   persona: {

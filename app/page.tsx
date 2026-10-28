@@ -12,8 +12,7 @@ export default function Home() {
       {/* Headline, mission picker and the how-it-works video all fit in the first screen. */}
       <section className="grid grid-cols-[minmax(0,1fr)] items-center gap-8 pb-8 pt-2 sm:pt-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] lg:gap-12">
         <div>
-          <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">AI Fit Check</p>
-          <h1 className="text-balance mt-2 font-display text-3xl font-semibold leading-[1.1] sm:text-4xl xl:text-[2.6rem]">
+          <h1 className="text-balance font-display text-3xl font-semibold leading-[1.1] sm:text-4xl xl:text-[2.6rem]">
             Before we spend on AI, decide where it <span className="ladder-underline">pays for itself.</span>
           </h1>
           <p className="mt-3 max-w-[54ch] text-base text-foreground/80">

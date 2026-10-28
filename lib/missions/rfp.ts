@@ -7,6 +7,7 @@ const anyModel = (ctx: Ctx) => Object.values(ctx.stepTiers).some((t) => t === 'm
 export const rfp: Mission = {
   id: 'rfp',
   title: 'RFP & security questionnaire answers',
+  short: 'RFP answers',
   tagline: 'Proposal writers lose days digging through old answers.',
   team: 'Proposals & sales',
   persona: {

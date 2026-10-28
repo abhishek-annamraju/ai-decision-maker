@@ -103,6 +103,8 @@ export interface Card {
 export interface Mission {
   id: string;
   title: string;
+  /** A two-to-three word name for compact places like the home page tiles. */
+  short?: string;
   tagline: string;
   team: string;
   persona: { name: string; role: string; quote: string };

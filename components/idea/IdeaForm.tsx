@@ -6,18 +6,15 @@ import { clsx } from "clsx";
 import { Icon } from "@/components/ui/Icon";
 import { IDEA_MAX, IDEA_MIN } from "@/lib/idea/schema";
 
-const EXAMPLES = [
-  "Auto-match supplier invoices to purchase orders",
-  "Summarise weekly project status reports for leadership",
-  "Route customer support tickets to the right team",
-];
+const PLACEHOLDER = "e.g. Auto-match supplier invoices to purchase orders";
+// Different from the placeholder, so nothing is said twice.
+const EXAMPLES = ["Summarise weekly project status reports for leadership", "Route customer support tickets to the right team"];
 
 /** "Tell your idea": the visitor's own idea goes to /idea, where Nex's agents plan it. */
 export function IdeaForm({ initial = "", size = "hero" }: { initial?: string; size?: "hero" | "page" }) {
   const router = useRouter();
   const [text, setText] = useState(initial);
   const [error, setError] = useState<string | null>(null);
-  const trimmed = text.trim();
 
   const submit = (idea: string) => {
     const value = idea.trim();
@@ -55,7 +52,7 @@ export function IdeaForm({ initial = "", size = "hero" }: { initial?: string; si
             if (error) setError(null);
           }}
           maxLength={IDEA_MAX}
-          placeholder="e.g. Auto-match supplier invoices to purchase orders"
+          placeholder={PLACEHOLDER}
           aria-invalid={!!error}
           aria-describedby={error ? "idea-error" : undefined}
           className={clsx("min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted", size === "page" ? "py-3 text-base" : "py-2.5")}
@@ -73,27 +70,24 @@ export function IdeaForm({ initial = "", size = "hero" }: { initial?: string; si
           {error}
         </p>
       ) : (
-        <p className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-          Try:
-          {EXAMPLES.slice(0, size === "page" ? 3 : 1).map((ex) => (
-            <button
-              key={ex}
-              type="button"
-              onClick={() => {
-                setText(ex);
-                submit(ex);
-              }}
-              className="rounded-full border bg-surface/80 px-2 py-0.5 text-foreground/80 transition hover:border-accent hover:text-foreground"
-            >
-              {ex}
-            </button>
-          ))}
-          {trimmed.length > IDEA_MAX - 40 && (
-            <span className="ml-auto font-mono">
-              {trimmed.length}/{IDEA_MAX}
-            </span>
-          )}
-        </p>
+        size === "page" && (
+          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+            Or try:
+            {EXAMPLES.map((ex) => (
+              <button
+                key={ex}
+                type="button"
+                onClick={() => {
+                  setText(ex);
+                  submit(ex);
+                }}
+                className="rounded-full border bg-surface/80 px-2 py-0.5 text-foreground/80 transition hover:border-accent hover:text-foreground"
+              >
+                {ex}
+              </button>
+            ))}
+          </p>
+        )
       )}
     </form>
   );

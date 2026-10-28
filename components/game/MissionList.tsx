@@ -34,28 +34,21 @@ export function MissionList() {
             <Link
               href={`/mission/${m.id}`}
               className={clsx(
-                "card-shadow group relative flex h-full flex-col gap-1 overflow-hidden rounded-2xl border bg-surface/90 p-3.5 pt-4 backdrop-blur transition hover:-translate-y-0.5 hover:border-accent",
+                "card-shadow group relative flex h-full flex-col gap-2 overflow-hidden rounded-2xl border bg-surface/90 p-3.5 pt-4 backdrop-blur transition hover:-translate-y-0.5 hover:border-accent",
                 startHere === m.id && "ring-2 ring-accent"
               )}
             >
               <span aria-hidden="true" className={clsx("absolute inset-x-0 top-0 h-1", ACCENTS[i % ACCENTS.length])} />
-              <span className="flex items-center justify-between gap-2 text-[0.7rem] font-bold uppercase tracking-wider text-muted">
-                {m.team}
+              <span className="flex items-start justify-between gap-2">
+                <span className="font-display text-base font-semibold leading-snug">{m.short ?? m.title}</span>
                 {startHere === m.id && !result && (
-                  <span className="shrink-0 whitespace-nowrap rounded-full bg-accent px-2 py-0.5 normal-case tracking-normal text-accent-contrast">
+                  <span className="shrink-0 whitespace-nowrap rounded-full bg-accent px-2 py-0.5 text-[0.7rem] font-semibold text-accent-contrast">
                     {mounted && Object.keys(results).length ? "Up next" : "Start here"}
                   </span>
                 )}
               </span>
-              <span className="font-display text-base font-semibold leading-snug">{m.title}</span>
               <span className="mt-auto flex items-center justify-between gap-2 pt-1 text-xs text-muted">
-                {result ? (
-                  <Pill tone={RESULT[result.level].tone}>{RESULT[result.level].label}</Pill>
-                ) : (
-                  <span>
-                    {m.steps.length} sub-features · ${m.budgetMonthly.toLocaleString("en-US")}/mo
-                  </span>
-                )}
+                {result ? <Pill tone={RESULT[result.level].tone}>{RESULT[result.level].label}</Pill> : <span className="truncate">{m.team}</span>}
                 <Icon name="arrow" size={15} className="shrink-0 text-accent transition-transform group-hover:translate-x-0.5" />
               </span>
             </Link>

@@ -12,7 +12,7 @@ const errors = [];
 async function play(page, missionTitle, tierPicks, cardPicks, tag) {
   await page.goto(base);
   if (shots) await page.screenshot({ path: `${shots}/${tag}-0-home.png`, fullPage: true });
-  await page.getByRole('link', { name: new RegExp(missionTitle) }).click();
+  await page.getByRole('link', { name: new RegExp(missionTitle, 'i') }).click();
   await page.getByRole('button', { name: 'Break it down' }).click();
 
   for (const tier of tierPicks) {

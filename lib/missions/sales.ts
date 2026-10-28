@@ -8,6 +8,7 @@ const selfHosted = (ctx: Ctx) => ctx.build.env === 'private';
 export const sales: Mission = {
   id: 'sales',
   title: 'Sales call → CRM update',
+  short: 'Sales call → CRM',
   tagline: 'Reps spend their evenings typing call notes into the CRM.',
   team: 'Sales (go-to-market)',
   persona: {
