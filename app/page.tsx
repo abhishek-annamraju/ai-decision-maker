@@ -1,7 +1,7 @@
 import { MissionList } from "@/components/game/MissionList";
 import { NexSays } from "@/components/game/Nex";
 import { HeroBackdrop } from "@/components/home/HeroBackdrop";
-import { HowItWorksCarousel } from "@/components/home/HowItWorksCarousel";
+import { HowItWorks } from "@/components/home/HowItWorks";
 import { InView } from "@/components/home/InView";
 import { LeverMap } from "@/components/viz/LeverMap";
 import { NEX_HOME } from "@/lib/nex";
@@ -12,11 +12,12 @@ export default function Home() {
       <HeroBackdrop />
 
       {/* minmax(0, …) columns: the carousel's truncated rows must not widen the page on phones. */}
-      <section className="grid grid-cols-[minmax(0,1fr)] items-center gap-10 py-8 lg:min-h-[38rem] lg:grid-cols-[minmax(0,1fr)_minmax(0,29rem)] lg:gap-12">
+      <section className="grid grid-cols-[minmax(0,1fr)] items-center gap-10 py-8 lg:min-h-[38rem] lg:grid-cols-[minmax(0,1fr)_minmax(0,27rem)] lg:gap-12">
         <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">AI Fit Check</p>
           <h1 className="text-balance mt-3 font-display text-4xl font-semibold leading-[1.06] sm:text-6xl">
-            Before we spend on AI, decide where it pays for itself.
+            Before we spend on AI, decide where it{" "}
+            <span className="ladder-underline">pays for itself.</span>
           </h1>
           <p className="mt-5 max-w-[52ch] text-lg text-foreground/80">
             Break an idea into steps, put each on the AI ladder, then steer the build through data rules, cost, vendors,
@@ -33,7 +34,7 @@ export default function Home() {
             </svg>
           </a>
         </div>
-        <HowItWorksCarousel />
+        <HowItWorks />
       </section>
 
       <section id="missions" aria-labelledby="missions-title" className="mt-12 scroll-mt-6">

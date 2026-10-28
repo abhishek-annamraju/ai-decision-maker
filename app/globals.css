@@ -179,11 +179,62 @@
   }
 }
 
-/* The active carousel dot fills over the slide's dwell time, so rotation is visible and predictable. */
-@keyframes carousel-fill {
-  from { width: 0; }
-  to { width: 100%; }
+/* How-it-works stream: each step fades in after the previous one, then its line "types" in left to
+   right. Pure CSS with delays from inline custom properties, so nothing is hidden without JavaScript,
+   and reduced motion shows every step at once. Pausing sets animation-play-state on the container. */
+@keyframes stream-in {
+  from {
+    opacity: 0;
+    translate: 0 6px;
+  }
 }
-.carousel-progress {
-  animation: carousel-fill linear forwards;
+@keyframes type-in {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .stream-step {
+    animation: stream-in 0.35s ease-out both;
+    animation-delay: var(--d);
+  }
+  .stream-text {
+    animation: type-in var(--t) steps(var(--n)) both;
+    animation-delay: calc(var(--d) + 0.25s);
+  }
+  .stream-paused * {
+    animation-play-state: paused !important;
+  }
+}
+
+
+/* The five ladder colours as a thin strip, for colourful edges (how-it-works card, headline underline). */
+.ladder-strip {
+  background: linear-gradient(
+    to right,
+    var(--tier-none) 0 20%,
+    var(--tier-automation) 20% 40%,
+    var(--tier-ml) 40% 60%,
+    var(--tier-llm) 60% 80%,
+    var(--tier-agent) 80% 100%
+  );
+}
+/* A ladder-coloured underline that survives line wraps (one stripe per line box). */
+.ladder-underline {
+  background-image: linear-gradient(
+    to right,
+    var(--tier-none) 0 20%,
+    var(--tier-automation) 20% 40%,
+    var(--tier-ml) 40% 60%,
+    var(--tier-llm) 60% 80%,
+    var(--tier-agent) 80% 100%
+  );
+  background-size: 100% 0.14em;
+  background-position: 0 96%;
+  background-repeat: no-repeat;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
 }
