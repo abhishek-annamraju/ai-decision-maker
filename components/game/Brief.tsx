@@ -56,7 +56,7 @@ export function Brief({ mission, onStart }: { mission: Mission; onStart: () => v
       <Lead>{mission.tagline}</Lead>
 
       <figure className="mt-5 rounded-xl border-l-4 border-accent bg-surface-2 px-4 py-3.5">
-        <blockquote className="text-lg italic">“{mission.persona.quote}”</blockquote>
+        <blockquote className="text-base italic">“{mission.persona.quote}”</blockquote>
         <figcaption className="mt-1.5 text-sm font-semibold text-muted">
           {mission.persona.name}, {mission.persona.role}
         </figcaption>

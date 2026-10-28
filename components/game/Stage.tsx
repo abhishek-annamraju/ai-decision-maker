@@ -31,11 +31,11 @@ export function Eyebrow({ children }: { children: ReactNode }) {
 }
 
 export function StageTitle({ children, className }: { children: ReactNode; className?: string }) {
-  return <h2 className={clsx("text-balance font-display text-2xl font-semibold leading-tight sm:text-3xl", className)}>{children}</h2>;
+  return <h2 className={clsx("text-balance font-display text-xl font-semibold leading-tight sm:text-2xl", className)}>{children}</h2>;
 }
 
 export function Lead({ children }: { children: ReactNode }) {
-  return <p className="mt-2 text-lg text-muted">{children}</p>;
+  return <p className="mt-1.5 text-base text-muted">{children}</p>;
 }
 
 export function Actions({ children }: { children: ReactNode }) {

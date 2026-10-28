@@ -58,7 +58,7 @@ export function IdeaForm({ initial = "", size = "hero" }: { initial?: string; si
           placeholder="e.g. Auto-match supplier invoices to purchase orders"
           aria-invalid={!!error}
           aria-describedby={error ? "idea-error" : undefined}
-          className={clsx("min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted", size === "page" ? "py-3 text-lg" : "py-2.5")}
+          className={clsx("min-w-0 flex-1 bg-transparent outline-none placeholder:text-muted", size === "page" ? "py-3 text-base" : "py-2.5")}
         />
         <button
           type="submit"

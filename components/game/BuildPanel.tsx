@@ -22,7 +22,7 @@ export function BuildPanel({ mission, run }: { mission: Mission; run: Run }) {
 
   return (
     <section aria-label="Your build" className="rounded-2xl border bg-surface p-4 text-sm">
-      <h2 className="mb-2.5 font-display text-lg font-semibold">Your build</h2>
+      <h2 className="mb-2.5 font-display text-base font-semibold">Your build</h2>
 
       <ol className="grid gap-1.5">
         {mission.steps.map((s) => {

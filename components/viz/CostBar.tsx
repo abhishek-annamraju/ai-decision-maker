@@ -23,7 +23,7 @@ export function CostBar({ cost, budget, compact = false }: { cost: CostBreakdown
     <figure className="m-0">
       <div className="flex items-baseline justify-between gap-2">
         <figcaption className="text-xs font-semibold uppercase tracking-wider text-muted">Est. monthly cost</figcaption>
-        <span className={clsx("font-mono font-semibold tabular-nums", compact ? "text-lg" : "text-2xl")}>{usd(cost.total)}</span>
+        <span className={clsx("font-mono font-semibold tabular-nums", compact ? "text-base" : "text-xl")}>{usd(cost.total)}</span>
       </div>
 
       <div className="relative mt-2 h-3.5 rounded-[4px] bg-surface-2">

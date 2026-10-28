@@ -30,7 +30,7 @@ const VERDICT_TEXT = { ready: "text-success", workable: "text-warning", rework: 
 function Stat({ value, label }: { value: string; label: string }) {
   return (
     <div className="grid rounded-xl border p-3.5">
-      <span className="font-mono text-2xl font-semibold tabular-nums">{value}</span>
+      <span className="font-mono text-xl font-semibold tabular-nums">{value}</span>
       <span className="text-sm text-muted">{label}</span>
     </div>
   );
@@ -91,7 +91,7 @@ export function Debrief({ mission, run, previous, onReplay, onHome }: Props) {
       <Eyebrow>Mission debrief · {mission.title}</Eyebrow>
       <StageTitle className={clsx("verdict", VERDICT_TEXT[v.level])}>{v.headline}</StageTitle>
       {v.weak.length > 0 && (
-        <p className="mt-2 text-lg text-muted">Watch: {v.weak.map((id) => METERS.find((x) => x.id === id)!.name).join(", ")}.</p>
+        <p className="mt-1.5 text-base text-muted">Watch: {v.weak.map((id) => METERS.find((x) => x.id === id)!.name).join(", ")}.</p>
       )}
 
       <div className="mt-5 grid gap-2.5 [grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr))]">
@@ -105,7 +105,7 @@ export function Debrief({ mission, run, previous, onReplay, onHome }: Props) {
 
       <div className="mt-6 grid gap-5 lg:grid-cols-2">
         <section className="rounded-2xl border p-4">
-          <h3 className="mb-3 font-display text-lg font-semibold">Scorecard</h3>
+          <h3 className="mb-3 font-display text-base font-semibold">Scorecard</h3>
           <Meters values={m} previous={previous} framed={false} />
           {previous && (
             <p className="mt-2 flex items-center gap-2 text-xs text-muted">
@@ -115,14 +115,14 @@ export function Debrief({ mission, run, previous, onReplay, onHome }: Props) {
           )}
         </section>
         <section className="grid content-start gap-5 rounded-2xl border p-4">
-          <h3 className="font-display text-lg font-semibold">Where the AI went</h3>
+          <h3 className="font-display text-base font-semibold">Where the AI went</h3>
           <TierMix mission={mission} run={run} />
           <CostBar cost={cost} budget={mission.budgetMonthly} />
         </section>
       </div>
 
       <section className="mt-5">
-        <h3 className="mb-2 font-display text-lg font-semibold">Your pipeline</h3>
+        <h3 className="mb-2 font-display text-base font-semibold">Your pipeline</h3>
         <ProcessMap mission={mission} run={run} />
       </section>
 
@@ -131,7 +131,7 @@ export function Debrief({ mission, run, previous, onReplay, onHome }: Props) {
       </blockquote>
       <AiRead mission={mission} />
 
-      <h3 className="mb-2 mt-6 font-display text-lg font-semibold">Your calls vs recommended</h3>
+      <h3 className="mb-2 mt-6 font-display text-base font-semibold">Your calls vs recommended</h3>
       <ul className="grid gap-1.5">
         {mission.steps.map((s) => {
           const t = run.stepTiers[s.id]!;
