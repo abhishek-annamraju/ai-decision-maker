@@ -189,3 +189,11 @@
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
+
+/* New items (e.g. sub-features streaming in from Claude) rise into place. Only used under motion-safe. */
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    translate: 0 8px;
+  }
+}

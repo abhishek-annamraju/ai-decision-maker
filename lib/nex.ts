@@ -19,6 +19,12 @@ export interface NexMoment {
 }
 
 export function nexForBrief(mission: Mission): NexMoment {
+  if (mission.ai) {
+    return {
+      emotion: "nerd",
+      line: `Claude split your idea into ${mission.steps.length} sub-features. Let’s see which really need AI.`,
+    };
+  }
   return {
     emotion: "listen",
     line: `That’s ${mission.persona.name}’s world today. Let’s see which steps really need AI.`,

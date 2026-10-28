@@ -11,8 +11,7 @@ import { Debrief } from "@/components/game/Debrief";
 import { Meters } from "@/components/game/Meters";
 import { answerCard, chooseTier, meters, newRun, verdict } from "@/lib/engine";
 import { useResultsStore } from "@/lib/game-store";
-import { missionById } from "@/lib/missions";
-import type { MeterId, Phase, Run } from "@/lib/types";
+import type { MeterId, Mission, Phase, Run } from "@/lib/types";
 
 const PHASES: { id: Phase; label: string }[] = [
   { id: "brief", label: "Brief" },
@@ -55,8 +54,7 @@ function Journey({ phase }: { phase: Phase }) {
   );
 }
 
-export function MissionGame({ missionId }: { missionId: string }) {
-  const mission = missionById(missionId)!;
+export function MissionGame({ mission }: { mission: Mission }) {
   const router = useRouter();
   const record = useResultsStore((s) => s.record);
   const [run, setRun] = useState<Run>(() => newRun(mission));

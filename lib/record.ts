@@ -20,6 +20,10 @@ export function decisionRecord(mission: Mission, run: Run): string {
     `**Estimated running cost:** ${usd(cost.total)}/month (budget ${usd(mission.budgetMonthly)}) · models ${usd(cost.models)}, hosting ${usd(cost.hosting)}, add-ons ${usd(cost.addOns)}`,
   );
   lines.push(`**Steps needing no model:** ${noModelSteps(mission, run)} of ${mission.steps.length}`);
+  if (mission.ai) {
+    lines.push(`**Idea:** ${mission.persona.quote}`);
+    lines.push(`**AI recommendation (${mission.ai.model}):** ${mission.ai.recommendation}`);
+  }
   lines.push('');
   lines.push('## Approach per step');
   for (const s of mission.steps) {

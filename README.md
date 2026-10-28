@@ -10,6 +10,25 @@ Then the real world pushes back with scenario cards: data sensitivity, hosting, 
 
 The deck evolves: what you answer decides which cards come next. For example, saying a bid contains CUI locks the public API, and only then brings in the geopolitics card. Keeping AI out of the commission mission skips the hosting question entirely.
 
+## Tell your idea (live, with Claude)
+
+Type any internal idea on the home page. Claude splits it into sub-features and picks the lowest rung of the ladder for each, with a reason, a data-sensitivity read and an overall recommendation. The sub-features stream onto the page as Claude writes them. The answer is validated against a strict schema, clamped to sane numbers, and turned into a full mission: you place each sub-feature yourself and see Claude's pick, then play a lever deck that adapts to any idea (hosting, residency, model size, quality, build vs buy, a cost curveball, people). Claude's recommendation and the model name are shown on the brief, the debrief and the decision record.
+
+- `app/api/analyze/route.ts` streams newline-delimited JSON events. Personal details (emails, phones, IDs, card numbers) are removed before the idea is sent; ideas are limited to 12-400 characters; each visitor gets 8 analyses per 10 minutes per server instance.
+- Default model `claude-opus-5-5` at medium effort, with the server-side refusal fallback enabled. Override with `ANTHROPIC_MODEL`.
+- Each browser tab caches an analysis per idea, so a refresh doesn't pay twice.
+- Without `ANTHROPIC_API_KEY` the site still works: the idea page says live analysis is off and points to the missions.
+
+## Environment variables
+
+See `.env.example`. On Vercel, add them under Project Settings → Environment Variables.
+
+| Variable | Needed for | Notes |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | Tell your idea | Server-only. Set a monthly spend limit on the Anthropic Console as the real cost cap. |
+| `ANTHROPIC_MODEL` | Optional | Defaults to `claude-opus-5-5`. |
+| `AI_FIT_CHECK_FAKE_ANALYSIS` | Tests only | `1` serves a canned analysis labelled "test fixture". Never set in production. |
+
 ## Missions
 
 | Mission | Team | What it teaches |
@@ -64,9 +83,16 @@ The browser smoke test plays two missions at desktop and mobile widths and fails
 npm run e2e
 ```
 
+The idea test types an idea, watches it stream, plays the resulting mission and checks the no-key message. It needs a fixture-mode server on port 3000 (`AI_FIT_CHECK_FAKE_ANALYSIS=1 npm start -- -p 3000`) and a keyless one on 3001 (`npm start -- -p 3001`):
+
+```bash
+npm run e2e:idea
+```
+
 ## How it is built
 
-- `app/`: routes. `/` is the mission list; `/mission/[id]` plays a mission (statically generated for each mission).
+- `app/`: routes. `/` is the home page; `/mission/[id]` plays an authored mission (statically generated); `/idea?q=…` analyses and plays a visitor's idea; `/api/analyze` calls Claude.
+- `lib/idea/`: the analysis schema, prompt, streaming name parser, analysis → mission conversion and a test fixture. `lib/missions/generic.ts` is the lever deck for any idea. `lib/claude.ts` and `lib/pii.ts` follow ai-tutor.
 - `lib/engine.ts`, `lib/types.ts`, `lib/record.ts`: pure game logic: scoring, cost model, card branching and the decision record. Unit-tested in `lib/engine.test.ts`.
 - `lib/catalog.ts`: the ladder, model tiers, hosting environments, prices and meters.
 - `lib/missions/`: each mission is plain data (steps, cards, options, effects). Add a mission by adding a file and listing it in `index.ts`.

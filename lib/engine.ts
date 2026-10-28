@@ -41,7 +41,7 @@ export function newRun(mission: Mission): Run {
       volumeMultiplier: 1,
       addOnMonthly: 0,
     },
-    flags: {},
+    flags: { ...mission.initialFlags },
     deltas: { risk: 0, speed: 0, trust: 0, value: 0 },
     answers: [],
   };

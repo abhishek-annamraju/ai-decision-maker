@@ -114,6 +114,14 @@ export interface Mission {
   cards: Card[];
   /** Lesson revealed in the debrief. */
   lesson: string;
+  /** Starting situation, e.g. a data sensitivity already known before the first card. */
+  initialFlags?: Flags;
+  /** Set when Claude analysed a visitor's own idea, so the UI can say so and show its advice. */
+  ai?: {
+    model: string;
+    recommendation: string;
+    dataSensitivity: string;
+  };
 }
 
 export interface Answer {

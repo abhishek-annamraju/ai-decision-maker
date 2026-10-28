@@ -95,7 +95,9 @@ export function Breakdown({ mission, run, onChoose, onNext }: Props) {
                 <span className="font-bold text-foreground">{t.name}</span>
                 <span className="text-sm text-muted">{t.example}</span>
                 {isIdeal && (
-                  <span className="mt-1 text-[0.7rem] font-bold uppercase tracking-wider text-success">Recommended</span>
+                  <span className="mt-1 text-[0.7rem] font-bold uppercase tracking-wider text-success">
+                    {mission.ai ? "Claude’s pick" : "Recommended"}
+                  </span>
                 )}
               </button>
             );

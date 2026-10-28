@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { MissionGame } from "@/components/game/MissionGame";
+import { MissionRoute } from "@/components/game/MissionRoute";
 import { MISSIONS, missionById } from "@/lib/missions";
 
 export function generateStaticParams() {
@@ -15,5 +15,5 @@ export default async function MissionPage({ params }: PageProps<"/mission/[id]">
   const { id } = await params;
   // Missions hold functions (card conditions), so only the id crosses into the client component.
   if (!missionById(id)) notFound();
-  return <MissionGame missionId={id} />;
+  return <MissionRoute id={id} />;
 }

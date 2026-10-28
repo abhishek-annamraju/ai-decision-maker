@@ -4,6 +4,7 @@ import { useState } from "react";
 import { clsx } from "clsx";
 import { Button } from "@/components/ui/Button";
 import { Actions, Eyebrow, Stage, StageTitle } from "@/components/game/Stage";
+import { AiRead } from "@/components/game/Brief";
 import { Meters } from "@/components/game/Meters";
 import { NexSays } from "@/components/game/Nex";
 import { Icon } from "@/components/ui/Icon";
@@ -128,6 +129,7 @@ export function Debrief({ mission, run, previous, onReplay, onHome }: Props) {
       <blockquote className="mt-5 rounded-xl border-l-4 border-accent bg-surface-2 px-4 py-3.5 font-medium">
         {mission.lesson}
       </blockquote>
+      <AiRead mission={mission} />
 
       <h3 className="mb-2 mt-6 font-display text-lg font-semibold">Your calls vs recommended</h3>
       <ul className="grid gap-1.5">

@@ -4,7 +4,35 @@ import { NexSays } from "@/components/game/Nex";
 import { ProcessMap } from "@/components/viz/ProcessMap";
 import { newRun } from "@/lib/engine";
 import { nexForBrief } from "@/lib/nex";
+import { Icon } from "@/components/ui/Icon";
 import type { Mission } from "@/lib/types";
+
+const SENSITIVITY: Record<string, string> = {
+  public: "Public data",
+  confidential: "Confidential business data",
+  personal: "Personal data",
+  regulated: "Regulated data",
+};
+
+/** What Claude made of the visitor's idea, labelled with the model that produced it. */
+export function AiRead({ mission }: { mission: Mission }) {
+  if (!mission.ai) return null;
+  return (
+    <section className="mt-5 rounded-xl border border-tier-none/50 bg-[var(--success-soft)] p-4">
+      <p className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wider text-success">
+        <Icon name="quality" size={14} /> AI recommendation
+        <span className="rounded-full border border-success/30 px-2 py-0.5 font-mono text-[0.65rem] normal-case tracking-normal">
+          {mission.ai.model}
+        </span>
+      </p>
+      <p className="mt-2">{mission.ai.recommendation}</p>
+      <p className="mt-2 text-sm text-muted">
+        Data: <span className="font-semibold text-foreground">{SENSITIVITY[mission.ai.dataSensitivity] ?? mission.ai.dataSensitivity}</span>.
+        The hosting and data cards adapt to it.
+      </p>
+    </section>
+  );
+}
 
 export function Brief({ mission, onStart }: { mission: Mission; onStart: () => void }) {
   return (
@@ -20,6 +48,8 @@ export function Brief({ mission, onStart }: { mission: Mission; onStart: () => v
           {mission.persona.name}, {mission.persona.role}
         </figcaption>
       </figure>
+
+      {mission.ai && <AiRead mission={mission} />}
 
       <h3 className="mb-2 mt-6 font-bold">Today</h3>
       <ul className="grid list-disc gap-1 pl-5">
