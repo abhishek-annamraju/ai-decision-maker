@@ -1,0 +1,98 @@
+// Browser test for the five steps: idea → sub-steps → questions → where AI fits → tech stack.
+// Needs two servers:
+//   AI_FIT_CHECK_FAKE_ANALYSIS=1 npm start -- -p 3000   (fixture mode, no model call)
+//   npm start -- -p 3001                                 (no API key)
+// Usage: node e2e/flow.mjs [fixtureUrl] [noKeyUrl] [screenshotDir]
+import { createRequire } from 'node:module';
+
+// Resolved via require so a globally installed Playwright works too.
+const { chromium } = createRequire(import.meta.url)('playwright');
+const fixture = process.argv[2] ?? 'http://localhost:3000';
+const noKey = process.argv[3] ?? 'http://localhost:3001';
+const shots = process.argv[4];
+const errors = [];
+const fail = (msg) => {
+  console.error('FAIL:', msg);
+  process.exit(1);
+};
+const watch = (page) => {
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+};
+
+const browser = await chromium.launch();
+
+for (const [tag, viewport] of [['desktop', { width: 1280, height: 860 }], ['mobile', { width: 390, height: 844 }]]) {
+  const page = await browser.newPage({ viewport });
+  watch(page);
+  const shot = (name) => shots && page.screenshot({ path: `${shots}/${tag}-${name}.png`, fullPage: true });
+
+  // 1. Idea
+  await page.goto(fixture);
+  await shot('0-home');
+  await page.getByRole('button', { name: 'Check it' }).click();
+  if (!(await page.locator('#idea-error').isVisible())) fail('empty idea should show an error');
+  await page.getByRole('textbox', { name: /Tell your idea/ }).fill('Answer RFP and security questionnaires faster');
+  await page.getByRole('button', { name: 'Check it' }).click();
+  await page.waitForURL(/\/idea\?q=/);
+
+  // 2. Sub-steps: drop one, add our own; the optional one starts unticked.
+  const extra = page.getByRole('checkbox', { name: /Track which answers were reused/ });
+  await extra.waitFor({ timeout: 15_000 });
+  if (await extra.isChecked()) fail('optional sub-step should start unticked');
+  await page.getByRole('checkbox', { name: /Receive the questionnaire/ }).uncheck();
+  await page.getByRole('textbox', { name: 'Add a sub-step' }).fill('Summarise the buyer’s requirements');
+  await page.getByRole('button', { name: 'Add' }).click();
+  await page.getByText('Added by you').waitFor();
+  if (!(await page.getByText('Test data, not a live plan').isVisible())) fail('fixture notice missing');
+  await shot('1-steps');
+  await page.getByRole('button', { name: /Next: a few questions/ }).click();
+
+  // 3. Questions: keep Nex's guesses, pick the first option otherwise (a pick moves on by itself).
+  for (let i = 0; i < 12; i++) {
+    const next = page.getByRole('button', { name: /^(Next|Find where AI fits)/ });
+    await next.waitFor();
+    if (i === 0) await shot('2-question');
+    if (await next.isDisabled()) {
+      await page.locator('fieldset label').first().click();
+      await page.waitForTimeout(450);
+      continue;
+    }
+    const last = /Find where AI fits/.test(await next.innerText());
+    await next.click();
+    if (last) break;
+  }
+
+  // 4. Where AI fits
+  await page.getByRole('button', { name: /Find me the tech stack/ }).waitFor({ timeout: 15_000 });
+  if (!(await page.getByText('Summarise the buyer’s requirements').isVisible())) fail('user-added step missing from the plan');
+  if (await page.getByText('Receive the questionnaire').count()) fail('unticked step should not be planned');
+  await shot('3-plan');
+  await page.getByRole('button', { name: /Find me the tech stack/ }).click();
+
+  // 5. Tech stack
+  await page.getByText('Estimated running cost').waitFor({ timeout: 15_000 });
+  const total = await page.locator('#cost-title + p').innerText();
+  if (!/\$\d/.test(total)) fail(`no total: ${total}`);
+  await page.getByText(/how we got this/).first().click();
+  await page.getByText(/runs a month ×/).first().waitFor();
+  await shot('4-stack');
+  console.log(`${tag}: ${total.replace(/\s+/g, ' ')} · ${await page.getByText(/your budget/i).first().innerText()}`);
+
+  // Going back shows the plan already paid for, without asking Nex again.
+  await page.getByRole('button', { name: /Where AI fits/ }).click();
+  await page.getByRole('button', { name: /Find me the tech stack/ }).waitFor({ timeout: 2_000 });
+  await page.close();
+}
+
+const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
+watch(phone);
+await phone.goto(`${noKey}/idea?q=${encodeURIComponent('Answer RFP and security questionnaires faster')}`);
+await phone.getByText(/live planning isn’t switched on/).waitFor({ timeout: 10_000 });
+console.log('no key → friendly message');
+
+await browser.close();
+// The no-key 503 is expected; the browser logs it as a failed resource.
+const real = errors.filter((e) => !/503/.test(e));
+if (real.length) fail(real.join('\n'));
+console.log('OK');

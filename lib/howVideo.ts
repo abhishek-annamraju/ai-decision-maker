@@ -1,40 +1,48 @@
-import { TIERS, TIER_INDEX } from "@/lib/catalog";
-import { noModelSteps } from "@/lib/engine";
-import { brokenDown, finishedCost, finishedVerdict, showcaseMission as mission } from "@/lib/showcase";
-import type { TierId } from "@/lib/types";
+import { FIXTURE_IDEA, FIXTURE_SPLIT, fixtureLevel, fixtureStack } from "@/lib/agents/fixture";
+import { stackCost } from "@/lib/flow/cost";
+import { answerLines, monthlyRuns, type Answers } from "@/lib/flow/questions";
+import { LEVELS, usesModel, type Level } from "@/lib/levels";
 
 /**
- * The "how it works" video on the home page: one screen that plays four scenes in order and stops on
- * the last. Everything shown comes from the RFP mission's example run; this module only decides what
- * is visible at a given moment, so the player stays a thin view over a pure, testable timeline.
+ * The "how it works" video on the home page: one screen that plays the five steps in order and stops
+ * on the last. Its example is the same one the test fixture plays, and the cost is computed by the
+ * same code as a real plan. This module only decides what is visible when, so the player stays a thin
+ * view over a pure, testable timeline.
  */
 
-export const IDEA = "Answer RFP and security questionnaires faster";
+export const IDEA = FIXTURE_IDEA;
 
 export const SCENES = [
-  { id: "idea", title: "Tell your idea", short: "Idea", duration: 3000 },
-  { id: "split", title: "Split it into sub-features", short: "Split", duration: 3200 },
-  { id: "plan", title: "Plan the level for each", short: "Plan", duration: 3400 },
-  { id: "ai", title: "Let AI tell what works best", short: "AI picks", duration: 4400 },
+  { id: "idea", title: "Tell your idea", short: "Idea", duration: 2600 },
+  { id: "steps", title: "Pick the sub-steps", short: "Steps", duration: 2800 },
+  { id: "questions", title: "Answer a few questions", short: "Ask", duration: 3000 },
+  { id: "plan", title: "See where AI fits", short: "Fit", duration: 3000 },
+  { id: "stack", title: "Get the tech stack and cost", short: "Stack", duration: 3800 },
 ] as const;
 
 export const TOTAL = SCENES.reduce((t, s) => t + s.duration, 0);
 
-export const SUB_FEATURES: { name: string; tier: TierId }[] = mission.steps.map((s) => ({
+export const STEPS: { name: string; chosen: boolean; level: Level }[] = FIXTURE_SPLIT.steps.map((s) => ({
   name: s.name,
-  tier: brokenDown.stepTiers[s.id]!,
+  chosen: s.core,
+  level: fixtureLevel(s.name),
 }));
 
-const usd = (n: number) => `$${n.toLocaleString("en-US")}`;
-const llmStep = mission.steps.find((s) => brokenDown.stepTiers[s.id] === "llm")!;
+const ANSWERS: Answers = { ...FIXTURE_SPLIT.guesses, budget: "500-2k", cloud: "aws" };
+/** The answers the questions scene fills in, as "Lever: answer". */
+export const ANSWER_LINES = answerLines(ANSWERS).filter((l) => /^(Scale|Budget|Data sensitivity|Hosting):/.test(l));
 
-/** The recommendation the last scene writes out, word by word. */
-export const RECOMMENDATION =
-  `${noModelSteps(mission, brokenDown)} of ${mission.steps.length} sub-features need no AI model. ` +
-  `Use an LLM only to “${llmStep.name.toLowerCase()}”; keep the review human. ` +
-  `About ${usd(finishedCost.total)} a month. ${finishedVerdict.headline}.`;
+const chosen = STEPS.filter((s) => s.chosen);
+const stack = fixtureStack(
+  chosen.flatMap((s, index) => (usesModel(s.level) ? [{ index, level: s.level }] : [])),
+  monthlyRuns(ANSWERS)
+);
+/** One line per AI step: the step, the model and what it costs a month. */
+const cost = stackCost(stack);
+export const STACK_LINES = stack.items.map((it, i) => ({ step: chosen[it.index].name, model: it.model, monthly: cost.items[i] }));
+export const MONTHLY_TOTAL = cost.total;
 
-const WORDS = RECOMMENDATION.split(" ");
+export const levelName = (l: Level) => LEVELS[l].name;
 
 export function sceneStart(index: number): number {
   return SCENES.slice(0, index).reduce((t, s) => t + s.duration, 0);
@@ -44,20 +52,21 @@ export interface Frame {
   scene: number;
   /** Progress through the current scene, 0..1. */
   local: number;
-  /** Progress through the whole video, 0..1. */
-  overall: number;
   ideaChars: number;
-  features: number;
+  steps: number;
+  /** Whether the unchosen sub-steps have been unticked yet. */
+  picked: boolean;
+  answers: number;
   levels: number;
-  words: number;
-  /** The recommendation text visible so far. */
-  text: string;
+  stackLines: number;
+  /** The total counting up, in dollars. */
+  total: number;
   done: boolean;
 }
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 
-/** What the screen shows at `ms` milliseconds. Each scene finishes its work at ~80%, then holds. */
+/** What the screen shows at `ms` milliseconds. Each scene finishes its work at ~75%, then holds. */
 export function frameAt(ms: number): Frame {
   const t = Math.min(Math.max(ms, 0), TOTAL);
   let scene = SCENES.length - 1;
@@ -68,20 +77,18 @@ export function frameAt(ms: number): Frame {
     }
   }
   const local = clamp01((t - sceneStart(scene)) / SCENES[scene].duration);
-  const ease = clamp01(local / 0.8);
-  const n = SUB_FEATURES.length;
-  const words = scene < 3 ? 0 : Math.round(ease * WORDS.length);
+  const ease = clamp01(local / 0.75);
+  const at = (i: number, n: number) => (scene > i ? n : scene === i ? Math.ceil(ease * n) : 0);
   return {
     scene,
     local,
-    overall: t / TOTAL,
     ideaChars: scene > 0 ? IDEA.length : Math.round(ease * IDEA.length),
-    features: scene > 1 ? n : scene === 1 ? Math.ceil(ease * n) : 0,
-    levels: scene > 2 ? n : scene === 2 ? Math.ceil(ease * n) : 0,
-    words,
-    text: WORDS.slice(0, words).join(" "),
+    steps: at(1, STEPS.length),
+    picked: scene > 1 || (scene === 1 && ease >= 1),
+    answers: at(2, ANSWER_LINES.length),
+    levels: at(3, chosen.length),
+    stackLines: at(4, STACK_LINES.length),
+    total: scene > 4 ? MONTHLY_TOTAL : scene === 4 ? ease * MONTHLY_TOTAL : 0,
     done: t >= TOTAL,
   };
 }
-
-export const tierShort = (t: TierId) => TIERS[TIER_INDEX[t]].short;

@@ -3,20 +3,22 @@
 import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "framer-motion";
 import { clsx } from "clsx";
-import { Nex } from "@/components/game/Nex";
+import { Nex } from "@/components/nex/Nex";
 import { Icon } from "@/components/ui/Icon";
-import { IDEA, RECOMMENDATION, SCENES, SUB_FEATURES, TOTAL, frameAt, sceneStart, tierShort } from "@/lib/howVideo";
+import { usd } from "@/lib/flow/cost";
+import { ANSWER_LINES, IDEA, MONTHLY_TOTAL, SCENES, STACK_LINES, STEPS, TOTAL, frameAt, levelName, sceneStart } from "@/lib/howVideo";
 import type { NexEmotion } from "@/lib/nex";
-import { TIER_CLASSES } from "@/lib/theme";
+import { LEVEL_CLASSES } from "@/lib/theme";
 import { useHasMounted } from "@/lib/useHasMounted";
 
 const TICK = 50;
-const NEX: NexEmotion[] = ["listen", "think", "idea", "star"];
-const SCENE_COLORS = ["bg-accent", "bg-tier-automation", "bg-tier-ml", "bg-tier-none"];
+const NEX: NexEmotion[] = ["listen", "nerd", "wink", "idea", "star"];
+const SCENE_COLORS = ["bg-accent", "bg-tier-automation", "bg-tier-ml", "bg-tier-llm", "bg-tier-none"];
 
 /**
- * How it works, as a short video: one screen that types the idea, streams its sub-features, assigns
- * each a level and then writes the recommendation, stopping on the last frame. Autoplays once when it
+ * How it works, as a short video: one screen that types the idea, picks its sub-steps, answers a few
+ * questions, lands a level on each step and then shows the tech stack and its cost, stopping on the
+ * last frame. Autoplays once when it
  * scrolls into view (never under reduced motion), with play/pause/replay and a scrubber to jump.
  * The last frame doubles as the poster, so the server HTML and no-JS view show the finished result,
  * and screen readers get the same content as a list.
@@ -69,7 +71,9 @@ export function HowItWorks() {
         {SCENES.map((s) => (
           <li key={s.id}>{s.title}</li>
         ))}
-        <li>Example: {IDEA}. {RECOMMENDATION}</li>
+        <li>
+          Example: {IDEA}. {STACK_LINES.map((l) => `${l.step}: ${l.model}`).join("; ")}. About {usd(MONTHLY_TOTAL)} a month.
+        </li>
       </ol>
 
       {/* The screen. Decorative for assistive tech: the list above carries the same content. */}
@@ -84,7 +88,7 @@ export function HowItWorks() {
           <Nex emotion={NEX[f.scene]} size={30} className="-my-1.5" />
         </div>
 
-        <div className="grid gap-3 p-3">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-3 p-3">
           <div
             className={clsx(
               "flex min-h-10 items-center gap-2 rounded-xl border bg-surface px-3 text-sm transition-shadow",
@@ -99,47 +103,97 @@ export function HowItWorks() {
             {f.ideaChars === 0 && <span className="text-muted">Describe your idea…</span>}
           </div>
 
-          <ul className={clsx("grid gap-1.5 transition-opacity duration-300", f.scene === 3 && "opacity-40")}>
-            {SUB_FEATURES.map((s, i) => (
-              <li
-                key={s.name}
-                className={clsx(
-                  "flex items-center justify-between gap-2 rounded-lg border bg-surface px-2.5 py-1 text-[0.8rem] transition-all duration-300",
-                  i < f.features ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0"
-                )}
-              >
-                <span className="min-w-0 truncate">{s.name}</span>
-                <span
+          <ul className={clsx("grid grid-cols-[minmax(0,1fr)] gap-1 transition-opacity duration-300", (f.scene === 2 || f.scene === 4) && "opacity-40")}>
+            {STEPS.map((s, i) => {
+              const on = s.chosen || !f.picked;
+              const level = s.chosen && STEPS.slice(0, i).filter((x) => x.chosen).length < f.levels ? s.level : null;
+              return (
+                <li
+                  key={s.name}
                   className={clsx(
-                    "inline-flex shrink-0 items-center gap-1 text-[0.7rem] font-semibold transition-all duration-300",
-                    i < f.levels ? "scale-100 opacity-100" : "scale-75 opacity-0"
+                    "flex items-center gap-2 rounded-lg border bg-surface px-2.5 py-1 text-[0.8rem] transition-all duration-300",
+                    i < f.steps ? "translate-y-0" : "translate-y-1 opacity-0",
+                    i < f.steps && !on && "opacity-45"
                   )}
                 >
-                  <span className={clsx("h-2 w-3.5 rounded-full", TIER_CLASSES[s.tier].solid)} />
-                  {tierShort(s.tier)}
-                </span>
+                  <span
+                    className={clsx(
+                      "grid size-3.5 shrink-0 place-items-center rounded-[4px] border transition-colors",
+                      on ? "border-accent bg-accent text-accent-contrast" : "border-border"
+                    )}
+                  >
+                    {on && <Icon name="check" size={9} strokeWidth={3.5} />}
+                  </span>
+                  <span className={clsx("min-w-0 flex-1 truncate", !on && "line-through")}>{s.name}</span>
+                  <span
+                    className={clsx(
+                      "inline-flex shrink-0 items-center gap-1 text-[0.7rem] font-semibold transition-all duration-300",
+                      level ? "scale-100 opacity-100" : "scale-75 opacity-0"
+                    )}
+                  >
+                    <span className={clsx("h-2 w-3.5 rounded-full", LEVEL_CLASSES[s.level].solid)} />
+                    {levelName(s.level)}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+
+        {/* Questions: answers land as chips. */}
+        <div
+          className={clsx(
+            "absolute inset-x-3 bottom-3 rounded-xl border border-tier-ml/50 bg-surface p-3 shadow-lg transition-all duration-300",
+            f.scene === 2 ? "translate-y-0 opacity-100" : "translate-y-6 opacity-0"
+          )}
+        >
+          <p className="mb-2 text-xs font-bold uppercase tracking-wider text-tier-ml">A few questions</p>
+          <ul className="flex flex-wrap gap-1.5">
+            {ANSWER_LINES.map((line, i) => (
+              <li
+                key={line}
+                className={clsx(
+                  "rounded-full border bg-surface-2 px-2 py-0.5 text-[0.75rem] transition-all duration-300",
+                  i < f.answers ? "scale-100 opacity-100" : "scale-90 opacity-0"
+                )}
+              >
+                {line}
               </li>
             ))}
           </ul>
         </div>
 
+        {/* Tech stack: a model per AI step, then the monthly cost counting up. */}
         <div
           className={clsx(
-            "absolute inset-x-3 bottom-3 rounded-xl border border-tier-none/50 bg-surface p-3 shadow-lg transition-all duration-400",
-            f.scene === 3 ? "translate-y-0 opacity-100" : "translate-y-6 opacity-0"
+            "absolute inset-x-3 bottom-3 rounded-xl border border-tier-none/50 bg-surface p-3 shadow-lg transition-all duration-300",
+            f.scene === 4 ? "translate-y-0 opacity-100" : "translate-y-6 opacity-0"
           )}
         >
-          <p className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-success">
-            <Icon name="quality" size={13} /> AI recommendation
+          <p className="mb-1.5 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-success">
+            <Icon name="chip" size={13} /> Tech stack
           </p>
-          <p className="min-h-[3.75rem] text-sm leading-snug">
-            {f.text}
-            {f.scene === 3 && !f.done && <span className="ml-0.5 inline-block h-3.5 w-0.5 translate-y-0.5 motion-safe:animate-pulse bg-foreground" />}
+          <ul className="grid grid-cols-[minmax(0,1fr)] gap-1 text-[0.8rem]">
+            {STACK_LINES.map((l, i) => (
+              <li
+                key={l.step}
+                className={clsx("flex justify-between gap-2 transition-opacity duration-300", i < f.stackLines ? "opacity-100" : "opacity-0")}
+              >
+                <span className="min-w-0 truncate">
+                  {l.step} → <span className="font-semibold">{l.model}</span>
+                </span>
+                <span className="shrink-0 font-mono tabular-nums text-muted">{usd(l.monthly)}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 flex items-baseline justify-between border-t pt-1.5 text-sm font-semibold">
+            Running cost
+            <span className="font-mono tabular-nums">{usd(f.total)} / month</span>
           </p>
         </div>
       </div>
 
-      {/* Controls: play/pause/replay and a four-part scrubber. */}
+      {/* Controls: play/pause/replay and a five-part scrubber. */}
       <div className="mt-3 flex items-center gap-3">
         <button
           type="button"
@@ -160,7 +214,7 @@ export function HowItWorks() {
             </svg>
           )}
         </button>
-        <ol className="grid flex-1 grid-cols-4 gap-1.5" aria-label="Jump to a step">
+        <ol className="grid flex-1 grid-cols-5 gap-1.5" aria-label="Jump to a step">
           {SCENES.map((s, i) => {
             const fill = i < f.scene || f.done ? 1 : i === f.scene ? f.local : 0;
             return (

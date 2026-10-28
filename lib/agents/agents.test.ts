@@ -1,109 +1,124 @@
+import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { describe, expect, it } from "vitest";
-import { advisor } from "@/lib/agents/advisor";
-import { intake } from "@/lib/agents/intake";
-import { AGENTS, PipelineError, runPipeline, type AgentCall } from "@/lib/agents/pipeline";
-import { buildSystemPrompt, SHARED_GUARDRAILS, type AgentSpec } from "@/lib/agents/prompt";
-import { FIXTURE_ANALYSIS, fixtureCaller } from "@/lib/idea/fixture";
-import { IdeaAnalysisSchema, type AnalyzeEvent } from "@/lib/idea/schema";
+import { fixtureCallers } from "@/lib/agents/fixture";
+import { stringsFor } from "@/lib/agents/partial";
+import { buildSystemPrompt, SHARED_GUARDRAILS } from "@/lib/agents/prompt";
+import { AGENTS, AgentError, runStage, type Callers } from "@/lib/agents/run";
+import { SplitterSchema } from "@/lib/agents/splitter";
+import type { NexEvent, PlanResult, SplitResult, StackResult } from "@/lib/flow/schema";
 
-const IDEA = "Auto-match supplier invoices to purchase orders";
+const IDEA = "Answer RFP and security questionnaires faster";
+const quick = fixtureCallers(0);
 
-/** Wraps the fixture caller so a test can override one agent's answer and record what each received. */
-function caller(overrides: Partial<Record<AgentSpec["id"], unknown>> = {}, seen: Record<string, string> = {}): AgentCall {
-  const base = fixtureCaller(0);
-  return async (spec, user, onText) => {
-    seen[spec.id] = user;
-    if (spec.id in overrides) return { output: overrides[spec.id] as never, model: "test" };
-    return base(spec, user, onText);
-  };
-}
+const collect = () => {
+  const events: NexEvent[] = [];
+  return { events, emit: (e: NexEvent) => events.push(e) };
+};
 
 describe("agent prompts", () => {
-  it("one agent per step of the journey, in order", () => {
-    expect(AGENTS.map((a) => a.id)).toEqual(["intake", "splitter", "planner", "advisor"]);
-    expect(AGENTS.map((a) => a.step)).toEqual([
-      "Tell your idea",
-      "Split it into sub-features",
-      "Plan the level for each",
-      "Let AI tell what works best",
-    ]);
+  it("every prompt has the five sections, in order, with the shared guardrails", () => {
+    for (const spec of AGENTS) {
+      const prompt = buildSystemPrompt(spec);
+      const at = ["# Role", "# Guardrails", "# Step by step", "# Input format", "# Output format"].map((h) => prompt.indexOf(h));
+      expect(at.every((i) => i >= 0), spec.id).toBe(true);
+      expect([...at].sort((a, b) => a - b)).toEqual(at);
+      for (const g of SHARED_GUARDRAILS) expect(prompt).toContain(g);
+    }
   });
 
-  it.each(AGENTS.map((a) => [a.name, a] as const))("%s: Role, Guardrails, Step by step, Input and Output, in order", (_n, spec) => {
-    const prompt = buildSystemPrompt(spec as AgentSpec);
-    const headers = [...prompt.matchAll(/^# (.+)$/gm)].map((m) => m[1]);
-    expect(headers).toEqual(["Role", "Guardrails", "Step by step", "Input format", "Output format"]);
-    for (const g of SHARED_GUARDRAILS) expect(prompt).toContain(g);
-    expect(spec.guardrails.length).toBeGreaterThan(0);
-    expect(spec.steps.length).toBeGreaterThan(2);
+  it("every structured agent's schema converts to an API output format", () => {
+    for (const spec of AGENTS) {
+      if (spec.schema) expect(() => betaZodOutputFormat(spec.schema!), spec.id).not.toThrow();
+    }
   });
 
-  it("guardrails cover PII, hallucination, staying in role and prompt injection", () => {
+  it("covers PII, hallucination, staying in role and prompt injection", () => {
     const all = SHARED_GUARDRAILS.join(" ");
-    for (const topic of [/personal details/i, /hallucination/i, /stay in your role/i, /prompt injection/i]) expect(all).toMatch(topic);
+    for (const word of ["PII", "hallucination", "role", "Prompt injection"]) expect(all).toContain(word);
+  });
+
+  it("only lets the splitter guess real options", () => {
+    const base = { offTopic: false, offTopicReason: "", title: "t", steps: [] };
+    expect(SplitterSchema.safeParse({ ...base, guesses: { volume: "lt1k", data: "internal", mistakes: "minor", speed: "unsure" } }).success).toBe(true);
+    expect(SplitterSchema.safeParse({ ...base, guesses: { volume: "lots", data: "internal", mistakes: "minor", speed: "unsure" } }).success).toBe(false);
   });
 });
 
-describe("pipeline", () => {
-  it("runs the four agents in order and streams progress", async () => {
-    const events: AnalyzeEvent[] = [];
-    const { analysis, model } = await runPipeline(IDEA, fixtureCaller(0), (e) => events.push(e));
-    const stages = events.filter((e) => e.type === "stage").map((e) => (e.type === "stage" ? `${e.agent}:${e.status}` : ""));
-    expect(stages).toEqual([
-      "intake:start", "intake:done", "splitter:start", "splitter:done",
-      "planner:start", "planner:done", "advisor:start", "advisor:done",
-    ]);
-    expect(events.filter((e) => e.type === "feature")).toHaveLength(4);
-    expect(events.filter((e) => e.type === "level")).toHaveLength(4);
-    // Levels only arrive after every sub-feature has been shown.
-    const lastFeature = events.findLastIndex((e) => e.type === "feature");
-    expect(events.findIndex((e) => e.type === "level")).toBeGreaterThan(lastFeature);
-    expect(IdeaAnalysisSchema.safeParse(analysis).success).toBe(true);
-    expect(analysis.subFeatures.map((s) => s.level)).toEqual(FIXTURE_ANALYSIS.subFeatures.map((s) => s.level));
-    expect(model).toMatch(/fixture/);
+describe("live parsing", () => {
+  it("reads values from half-written JSON once their closing quote arrives", () => {
+    expect(stringsFor("name", '{"steps":[{"name":"Read \\"it\\"","detail":"x"},{"name":"Dra')).toEqual(['Read "it"']);
+  });
+});
+
+describe("stages", () => {
+  it("split: streams sub-step names and keeps only real guesses", async () => {
+    const { events, emit } = collect();
+    const { result } = await runStage({ stage: "split", idea: IDEA }, quick, emit);
+    const split = result as SplitResult;
+    expect(events.filter((e) => e.type === "item").map((e) => e.type === "item" && e.label)).toEqual(split.steps.map((s) => s.name));
+    expect(Object.values(split.guesses)).not.toContain("unsure");
   });
 
-  it("gives each agent only tagged data from the agents before it", async () => {
-    const seen: Record<string, string> = {};
-    await runPipeline(IDEA, caller({}, seen), () => {});
-    expect(seen.intake).toBe(`<idea>\n${IDEA}\n</idea>`);
-    expect(seen.splitter).toMatch(/^<brief>/);
-    expect(seen.splitter).not.toContain("offTopic");
-    expect(seen.planner).toContain("<steps>");
-    expect(seen.advisor).toContain("<plan>");
+  it("split: stops on an off-topic idea", async () => {
+    const offTopic: Callers = {
+      ...quick,
+      structured: async () => ({ output: { offTopic: true, offTopicReason: "That’s a recipe.", title: "", steps: [], guesses: {} } as never, model: "m" }),
+    };
+    await expect(runStage({ stage: "split", idea: "Bake a lemon drizzle cake" }, offTopic, () => {})).rejects.toMatchObject({ code: "off_topic" });
   });
 
-  it("stops after intake when the idea is off-topic", async () => {
-    const seen: Record<string, string> = {};
-    const offTopic = { ...(await fixtureCaller(0)(intake, "", undefined)).output!, offTopic: true, offTopicReason: "Not a business idea." };
-    await expect(runPipeline("write me a poem about cats", caller({ intake: offTopic }, seen), () => {})).rejects.toMatchObject({
-      code: "off_topic",
-      message: "Not a business idea.",
-    });
-    expect(Object.keys(seen)).toEqual(["intake"]);
+  it("plan: one level per step, and a person checks every AI step when mistakes are serious", async () => {
+    const steps = [
+      { name: "Draft an answer", detail: "" },
+      { name: "Approve the answer", detail: "" },
+    ];
+    const careless: Callers = {
+      ...quick,
+      structured: async () => ({
+        output: { steps: [{ index: 0, level: "llm", why: "w", personChecks: false }, { index: 1, level: "none", why: "w", personChecks: false }], summary: "s" } as never,
+        model: "m",
+      }),
+    };
+    const { result } = await runStage({ stage: "plan", idea: IDEA, title: "t", steps, answers: { mistakes: "serious" } }, careless, () => {});
+    const plan = result as PlanResult;
+    expect(plan.steps.map((s) => s.personChecks)).toEqual([true, false]);
   });
 
-  it("fails cleanly when the planner skips a step", async () => {
-    const plan = { levels: FIXTURE_ANALYSIS.subFeatures.slice(1).map((s, i) => ({ index: i + 1, level: s.level, acceptable: [], why: s.why })) };
-    await expect(runPipeline(IDEA, caller({ planner: plan }), () => {})).rejects.toBeInstanceOf(PipelineError);
+  it("plan: fails cleanly when the planner skips a step", async () => {
+    const skipping: Callers = {
+      ...quick,
+      structured: async () => ({ output: { steps: [{ index: 0, level: "none", why: "w", personChecks: false }], summary: "s" } as never, model: "m" }),
+    };
+    const steps = [
+      { name: "A step", detail: "" },
+      { name: "Another step", detail: "" },
+    ];
+    await expect(runStage({ stage: "plan", idea: IDEA, title: "t", steps, answers: {} }, skipping, () => {})).rejects.toBeInstanceOf(AgentError);
   });
 
-  it("keeps a human-gated decision with a person, whatever the planner says", async () => {
-    const plan = { levels: FIXTURE_ANALYSIS.subFeatures.map((s, index) => ({ index, level: "agent", acceptable: ["agent"], why: s.why })) };
-    const { analysis } = await runPipeline(IDEA, caller({ planner: plan }), () => {});
-    const gate = analysis.subFeatures.find((s) => s.humanGate)!;
-    expect(gate.level).toBe("none");
-    expect(gate.acceptable).not.toContain("none");
+  it("stack: covers exactly the steps that need a model, and skips the agent when none do", async () => {
+    const steps = [
+      { name: "Find past answers", detail: "", level: "ml" as const, personChecks: false },
+      { name: "Approve", detail: "", level: "none" as const, personChecks: true },
+      { name: "Draft", detail: "", level: "llm" as const, personChecks: true },
+    ];
+    const { result } = await runStage({ stage: "stack", idea: IDEA, title: "t", steps, answers: { volume: "lt1k" } }, quick, () => {});
+    expect((result as StackResult).items.map((i) => i.index)).toEqual([0, 2]);
+
+    const none = await runStage({ stage: "stack", idea: IDEA, title: "t", steps: [steps[1]], answers: {} }, quick, () => {});
+    expect((none.result as StackResult).items).toEqual([]);
   });
 
-  it("scrubs personal details an agent writes", async () => {
-    const leaky = { recommendation: "Email jane.doe@example.com for approval.", watchOuts: ["Call 555-123-4567."], lesson: "Keep it simple." };
-    const { analysis } = await runPipeline(IDEA, caller({ advisor: leaky }), () => {});
-    expect(analysis.recommendation).not.toContain("jane.doe@example.com");
-    expect(analysis.watchOuts[0]).not.toContain("555-123-4567");
-  });
-
-  it("the advisor may not change the plan: its output has no levels", () => {
-    expect(Object.keys((advisor.schema as unknown as { shape: object }).shape)).toEqual(["recommendation", "watchOuts", "lesson"]);
+  it("scrubs personal details from the idea before any agent sees it", async () => {
+    let seen = "";
+    const spy: Callers = {
+      ...quick,
+      structured: async (spec, user, onText) => {
+        seen = user;
+        return quick.structured(spec, user, onText);
+      },
+    };
+    await runStage({ stage: "split", idea: "Email jane.doe@example.com when invoices are late" }, spy, () => {});
+    expect(seen).not.toContain("jane.doe@example.com");
   });
 });

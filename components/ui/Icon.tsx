@@ -1,6 +1,6 @@
 import type { SVGProps } from "react";
 
-/** A small stroke icon set for levers and meters. 24px grid, inherits currentColor. */
+/** A small stroke icon set. 24px grid, inherits currentColor. */
 const PATHS = {
   budget: "M3 7h15a3 3 0 013 3v7a3 3 0 01-3 3H6a3 3 0 01-3-3zM3 7l12-4v4M17 14h.01",
   risk: "M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z",
@@ -23,6 +23,12 @@ const PATHS = {
   check: "M5 12l4 4 10-10",
   redo: "M4 12a8 8 0 0114-5.3L20 9M20 4v5h-5",
   arrow: "M5 12h14M13 6l6 6-6 6",
+  back: "M19 12H5M11 6l-6 6 6 6",
+  plus: "M12 5v14M5 12h14",
+  x: "M6 6l12 12M18 6L6 18",
+  copy: "M8 8h11v11H8zM5 16V5h11",
+  search: "M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4",
+  link: "M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1",
   idea: "M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2V17h5v-1.1c0-.8.4-1.5 1-2A6 6 0 0012 3z",
 } as const;
 
@@ -45,23 +51,4 @@ export function Icon({ name, size = 18, ...props }: { name: IconName; size?: num
       <path d={PATHS[name]} />
     </svg>
   );
-}
-
-/** Picks an icon for a card's lever from its wording, so new missions get icons without extra data. */
-export function leverIcon(lever: string): IconName {
-  const l = lever.toLowerCase();
-  if (l.includes("data sensitivity")) return "data";
-  if (l.includes("hosting")) return "cloud";
-  if (l.includes("geopolitics") || l.includes("residency")) return "globe";
-  if (l.includes("model size")) return "chip";
-  if (l.includes("quality")) return "quality";
-  if (l.includes("churn")) return "churn";
-  if (l.includes("adoption") || l.includes("people")) return "people";
-  if (l.includes("fairness")) return "scale";
-  if (l.includes("compliance") || l.includes("audit")) return "clipboard";
-  if (l.includes("consent") || l.includes("privacy")) return "lock";
-  if (l.includes("build vs buy")) return "box";
-  if (l.includes("change") || l.includes("maintenance")) return "wrench";
-  if (l.includes("cost")) return "coins";
-  return "quality";
 }

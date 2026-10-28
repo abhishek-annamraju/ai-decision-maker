@@ -1,36 +1,34 @@
 # AI Fit Check
 
-A short decision game: **before we spend on AI, decide where it pays for itself.**
+**Before we spend on AI, decide where it pays for itself.** Tell Nex an idea and it plans the idea's AI requirements in five simple steps:
 
-Pick an internal idea, break it into steps, and place each step on the AI ladder:
+1. **Tell your idea.** One sentence, or pick an example (RFP answers, Sales call → CRM, Commission calculation).
+2. **Pick the sub-steps.** Nex lists the steps the work goes through. Keep the ones that apply, drop the rest, add any it missed.
+3. **Answer a few questions.** One multiple-choice question per decision lever, about the idea as a whole: scale, budget, data sensitivity, data location (only for personal or regulated data), accuracy, speed, hosting, model choice, and build or buy. Nex pre-selects its guess where the idea gives a clue; every question has "Not sure".
+4. **See where AI fits.** Each sub-step gets the lowest level that does the job (No AI, Automation, Classic ML, Language model, AI agent), a one-line reason, and a flag where a person should check the result. Nex checks the web first if a fact is unclear.
+5. **Find the tech stack.** For each step that needs a model: which model or service, where it runs, what to use when, and why; how the steps run together; and the monthly cost against your budget, with the arithmetic one click away.
 
-**No AI → Automation workflow → Specialist ML → LLM → Agent**
+Reasons are short and plain, details sit behind "how we got this" and "sources", and a finished plan copies as Markdown.
 
-Then the real world pushes back with scenario cards: data sensitivity, hosting, geopolitics and data residency, model size and cost, quality and evaluation, vendor churn, build vs buy, and people's fears. Every choice moves five meters (Budget, Risk, Speed, Trust, Value) and updates a live build with an estimated monthly cost. The debrief gives a verdict and a one-page decision record you can paste into Confluence.
+## Nex's agents
 
-The deck evolves: what you answer decides which cards come next. For example, saying a bid contains CUI locks the public API, and only then brings in the geopolitics card. Keeping AI out of the commission mission skips the hosting question entirely.
+Behind Nex, four agents with their own system prompt, effort level and output format:
 
-## Tell your idea: Nex plans it with four agents
-
-Type any internal idea on the home page and Nex plans its AI requirements. Behind Nex, four agents run in sequence, one per step of the journey, each with its own system prompt, effort level and output schema:
-
-| Step | Agent | Job | Effort |
+| Agent | Step | Job | Effort |
 |---|---|---|---|
-| Tell your idea | Intake (`lib/agents/intake.ts`) | Turns the idea into a neutral brief (title, team, today, volume, budget, data sensitivity) or rejects it as off-topic or harmful | low |
-| Split it into sub-features | Splitter (`lib/agents/splitter.ts`) | Splits the brief into 3 to 6 steps of work, without mentioning AI | medium |
-| Plan the level for each | Planner (`lib/agents/planner.ts`) | Picks the lowest rung of the ladder for each step, with acceptable alternatives and a reason | medium |
-| Let AI tell what works best | Advisor (`lib/agents/advisor.ts`) | Writes the overall recommendation, 2 to 3 watch-outs and a lesson, without changing the plan | low |
+| Splitter (`lib/agents/splitter.ts`) | 2 | Rejects off-topic or harmful ideas, lists 4 to 7 sub-steps (core or optional), and guesses scale, data, accuracy and speed only where the idea gives a clue | low |
+| Researcher (`lib/agents/researcher.ts`) | 4 and 5 | Searches the web (at most 3 searches, none if nothing needs checking) for current model names, list prices, region availability and rules; replies with short notes and sources | low |
+| Planner (`lib/agents/planner.ts`) | 4 | Picks the lowest level for each sub-step from the answers and the research | medium |
+| Architect (`lib/agents/architect.ts`) | 5 | Picks the model, hosting and "what when" for each AI step, the glue between steps, and the cost inputs (runs, tokens, prices) | medium |
 
-Every prompt is built by `buildSystemPrompt` (`lib/agents/prompt.ts`) from the same five sections: **Role**, **Guardrails**, **Step by step**, **Input format**, **Output format**. All agents share guardrails on personal data (PII), hallucination, staying in role, prompt injection, safety and output discipline; each adds its own (for example, the Splitter may not mention AI, the Planner must keep human-owned decisions at "none", the Advisor may not change the plan). Each agent receives only the previous agents' checked output, wrapped in data tags.
+Every prompt is built by `buildSystemPrompt` (`lib/agents/prompt.ts`) from the same five sections: **Role**, **Guardrails**, **Step by step**, **Input format**, **Output format**. All agents share guardrails on personal data (PII), hallucination, staying in role, prompt injection, safety and output discipline; each adds its own (the Splitter may not mention technology, the Researcher treats web pages as data, the Planner keeps people on decisions they own, the Architect must honour the answers and never invent a model or price).
 
-`lib/agents/pipeline.ts` orchestrates them and also enforces in code what the prompts say: one level per step or the run fails cleanly, human-gated steps stay with a person, and every string the agents write is scrubbed for personal details as a backstop. The model call is injected, so tests and the fixture mode drive the same orchestration as the live model.
+`lib/agents/run.ts` runs each stage and enforces in code what the prompts say: one level per step or the stage fails cleanly, a person checks every AI step when mistakes are serious, the stack covers exactly the AI steps, and every string the agents write is scrubbed for personal details. **The cost is never the model's number:** the Architect supplies runs, tokens and prices, and `lib/flow/cost.ts` does the arithmetic. The model calls are injected, so tests and fixture mode drive the same orchestration as the live model.
 
-Progress streams to the page: each agent lights up as it works, sub-features appear as the Splitter writes them, and levels land on them as the Planner decides. The result becomes a full mission: you place each sub-feature yourself and see Nex's pick, then play a lever deck that adapts to any idea. Nex's recommendation and watch-outs appear on the brief and debrief; the decision record also notes which model the agents ran on.
-
-- `app/api/analyze/route.ts` streams newline-delimited JSON events. Personal details (emails, phones, IDs, card numbers) are removed before the idea is sent; ideas are limited to 12-400 characters; each visitor gets 8 plans per 10 minutes per server instance.
-- The agents run on `claude-opus-5-5` by default, with the server-side refusal fallback enabled. Override with `ANTHROPIC_MODEL`.
-- Each browser tab caches a plan per idea, so a refresh doesn't pay twice.
-- Without `ANTHROPIC_API_KEY` the site still works: the idea page says live planning is off and points to the missions.
+- `app/api/nex/route.ts` takes one stage per request (`split`, `plan`, `stack`) and streams newline-delimited JSON: sub-step names, levels and models as they are written, and each web search as it happens. Personal details are removed before anything is sent; ideas are limited to 12-400 characters; each visitor gets 24 requests (about 8 ideas) per 10 minutes per server instance.
+- Agents run on `claude-opus-5-5` by default, with the server-side refusal fallback enabled. Override with `ANTHROPIC_MODEL`. Research uses the web search tool.
+- The journey is kept per browser tab, so going back or refreshing never pays twice; changing sub-steps or answers clears what was planned from them.
+- Without `ANTHROPIC_API_KEY` the home page still works and the idea page says live planning is off.
 
 ## Environment variables
 
@@ -43,21 +41,13 @@ See `.env.example`. On Vercel, add them under Project Settings → Environment V
 | `AI_FIT_CHECK_FAKE_ANALYSIS` | Tests only | `1` runs the agent pipeline against a canned fixture instead of the model, labelled "Test data, not a live plan". Never set in production. |
 | `AI_FIT_CHECK_FAKE_DELAY_MS` | Tests only | Pacing of the fixture's streamed chunks (default 350). |
 
-## Missions
+## Home page
 
-| Mission | Team | What it teaches |
-|---|---|---|
-| RFP & security questionnaire answers | Proposals & sales | Search does the heavy lifting; data rules decide hosting before anyone picks a model |
-| Sales call → CRM update | Sales | Specialist ML and automation do most of the work; consent law and use of data on people are the real risks |
-| Sales commission calculation | Finance ops | Pay must be exact and auditable, so **no AI wins** |
+One screen: the headline, the idea box with three examples, and a short "how it works" video that plays the five steps (idea, sub-steps, questions, where AI fits, tech stack and cost) and stops on the last frame, with play, pause, replay and a scrubber. Its example is the test fixture's, and its cost is computed by the same code as a real plan (`lib/howVideo.ts`, tested).
 
-The home page fits in one screen: the headline, the three missions to choose from, and a short "how it works" video beside them. The video plays four steps in one screen (tell your idea, split it into sub-features, plan the level for each, let AI tell what works best), stops on the last frame, and has play, pause, replay and a scrubber. Every frame comes from the example run in `lib/showcase.ts`; the timeline itself is the pure, tested `lib/howVideo.ts`.
+**Nex**, the guide from our Entrepreneurial Investigator app (`ai-idea-validator`), says one short line at each step. The look follows that app's warm editorial palette and type. Level colours are checked for colour-blind safety in light and dark mode, and every level also shows its name.
 
-**Nex**, the guide from our Entrepreneurial Investigator app (`ai-idea-validator`), reacts to every moment: curious on a scene card, confused when a step climbs too high, surprised by a curveball, proud at a milestone. The look follows that app's warm editorial palette and type.
-
-Infographics are computed from the game engine, not drawn by hand: the ladder staircase with cost per 1,000 tasks, a process map of the idea, the AI mix across steps, monthly cost against the budget line, a before → after impact strip after every choice, and last-run ticks on the debrief scorecard. Chart colours are checked for colour-blind safety in light and dark mode, and every coloured mark also has a text label.
-
-The company is fictional and the data is synthetic. Costs are illustrative estimates for comparing options, not vendor quotes.
+Costs are estimates from list prices, for comparing options, not vendor quotes.
 
 ## Stack
 
@@ -91,29 +81,16 @@ npm test
 npm run build
 ```
 
-The browser smoke test plays two missions at desktop and mobile widths and fails on console errors. It needs Playwright and a running server (`npm run build && npm start`):
+The browser test plays the five steps at desktop and mobile widths (drops a sub-step, adds one, answers the questions, plans, finds the stack and checks the cost working) and checks the no-key message. It fails on console errors. It needs Playwright, a fixture-mode server on port 3000 (`AI_FIT_CHECK_FAKE_ANALYSIS=1 npm start -- -p 3000`) and a keyless one on 3001 (`npm start -- -p 3001`):
 
 ```bash
 npm run e2e
 ```
 
-The idea test types an idea, watches it stream, plays the resulting mission and checks the no-key message. It needs a fixture-mode server on port 3000 (`AI_FIT_CHECK_FAKE_ANALYSIS=1 npm start -- -p 3000`) and a keyless one on 3001 (`npm start -- -p 3001`):
-
-```bash
-npm run e2e:idea
-```
-
 ## How it is built
 
-- `app/`: routes. `/` is the home page; `/mission/[id]` plays an authored mission (statically generated); `/idea?q=…` analyses and plays a visitor's idea; `/api/analyze` calls Claude.
-- `lib/agents/`: the four agents, the shared prompt structure and guardrails, and the pipeline. `lib/idea/`: the assembled analysis schema, streaming parsers, analysis → mission conversion and a test fixture. `lib/missions/generic.ts` is the lever deck for any idea. `lib/claude.ts` and `lib/pii.ts` follow ai-tutor.
-- `lib/engine.ts`, `lib/types.ts`, `lib/record.ts`: pure game logic: scoring, cost model, card branching and the decision record. Unit-tested in `lib/engine.test.ts`.
-- `lib/catalog.ts`: the ladder, model tiers, hosting environments, prices and meters.
-- `lib/missions/`: each mission is plain data (steps, cards, options, effects). Add a mission by adding a file and listing it in `index.ts`.
-- `lib/game-store.ts`: Zustand store that remembers each mission's latest result in the browser.
-- `components/ui/`: shared primitives (`Card`, `Pill`, `Button`) using the same theme tokens as our other apps.
-- `components/game/`: the game screens: brief, breakdown, cards, debrief, meters, the live build panel and Nex.
-- `components/home/`: the home hero: backdrop and the how-it-works video.
-- `lib/showcase.ts`, `lib/howVideo.ts`: the example run the video shows (computed by the engine) and the video's timeline, both tested.
-- `components/viz/`: the infographics (ladder, lever map, process map, AI mix, cost bar, impact strip).
-- `lib/nex.ts`: which pose and line Nex uses for each moment. Sprites live in `public/nex/`.
+- `app/`: routes. `/` is the home page; `/idea?q=…` runs the five steps; `/api/nex` runs one stage.
+- `lib/agents/`: the four agents, the shared prompt structure and guardrails, the stage runner, live parsing of half-written output, and a test fixture.
+- `lib/flow/`: the questions (one per lever), request and result schemas, the cost arithmetic, the per-tab session store and the Markdown export. `lib/levels.ts` defines the five levels.
+- `components/flow/`: the five steps' screens, the stepper and the live "Nex is working" view. `components/home/`: the hero backdrop and the video. `components/ui/`: shared primitives (`Card`, `Pill`, `Button`, `Stage`, `Icon`). `components/nex/`: Nex.
+- `lib/claude.ts` and `lib/pii.ts` follow ai-tutor.

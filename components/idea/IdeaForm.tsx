@@ -4,11 +4,15 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { clsx } from "clsx";
 import { Icon } from "@/components/ui/Icon";
-import { IDEA_MAX, IDEA_MIN } from "@/lib/idea/schema";
+import { IDEA_MAX, IDEA_MIN } from "@/lib/flow/schema";
 
-const PLACEHOLDER = "e.g. Auto-match supplier invoices to purchase orders";
-// Different from the placeholder, so nothing is said twice.
-const EXAMPLES = ["Summarise weekly project status reports for leadership", "Route customer support tickets to the right team"];
+const PLACEHOLDER = "Describe a feature or idea in one sentence";
+// Ready-made ideas, by a short name. Each one runs through the same flow as a typed idea.
+const EXAMPLES = [
+  { short: "RFP answers", idea: "Answer RFP and security questionnaires faster" },
+  { short: "Sales call → CRM", idea: "Update the CRM automatically after every sales call" },
+  { short: "Commission calculation", idea: "Calculate monthly sales commissions for the sales team" },
+];
 
 /** "Tell your idea": the visitor's own idea goes to /idea, where Nex's agents plan it. */
 export function IdeaForm({ initial = "", size = "hero" }: { initial?: string; size?: "hero" | "page" }) {
@@ -70,24 +74,23 @@ export function IdeaForm({ initial = "", size = "hero" }: { initial?: string; si
           {error}
         </p>
       ) : (
-        size === "page" && (
-          <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
-            Or try:
-            {EXAMPLES.map((ex) => (
-              <button
-                key={ex}
-                type="button"
-                onClick={() => {
-                  setText(ex);
-                  submit(ex);
-                }}
-                className="rounded-full border bg-surface/80 px-2 py-0.5 text-foreground/80 transition hover:border-accent hover:text-foreground"
-              >
-                {ex}
-              </button>
-            ))}
-          </p>
-        )
+        <p className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-sm text-muted">
+          Or try:
+          {EXAMPLES.map((ex) => (
+            <button
+              key={ex.short}
+              type="button"
+              title={ex.idea}
+              onClick={() => {
+                setText(ex.idea);
+                submit(ex.idea);
+              }}
+              className="rounded-full border bg-surface/80 px-2.5 py-1 text-foreground/85 transition hover:border-accent hover:text-foreground"
+            >
+              {ex.short}
+            </button>
+          ))}
+        </p>
       )}
     </form>
   );

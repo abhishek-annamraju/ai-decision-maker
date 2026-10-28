@@ -26,7 +26,7 @@ const mono = IBM_Plex_Mono({
 
 export const metadata: Metadata = {
   title: "AI Fit Check",
-  description: "A decision game: break an idea into steps and decide where AI pays for itself.",
+  description: "Plan where AI fits in an idea: split it into steps, answer a few questions, get the tech stack and its cost.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
