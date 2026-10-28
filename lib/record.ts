@@ -22,7 +22,9 @@ export function decisionRecord(mission: Mission, run: Run): string {
   lines.push(`**Steps needing no model:** ${noModelSteps(mission, run)} of ${mission.steps.length}`);
   if (mission.ai) {
     lines.push(`**Idea:** ${mission.persona.quote}`);
-    lines.push(`**AI recommendation (${mission.ai.model}):** ${mission.ai.recommendation}`);
+    lines.push(`**Nex’s recommendation:** ${mission.ai.recommendation}`);
+    for (const w of mission.ai.watchOuts) lines.push(`- Watch-out: ${w}`);
+    lines.push(`_Planned by four agents (intake, splitter, planner, advisor) running ${mission.ai.model}._`);
   }
   lines.push('');
   lines.push('## Approach per step');

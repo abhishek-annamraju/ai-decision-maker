@@ -1,5 +1,5 @@
 /**
- * Pulls sub-feature names out of Claude's JSON while it is still being written, so the page can show
+ * Pulls sub-feature names out of the Splitter agent's JSON while it is still being written, so the page can show
  * them streaming in. Only "name" keys exist inside subFeatures, so a forgiving regex over the partial
  * text is enough; a name counts once its closing quote has arrived.
  */
@@ -15,4 +15,11 @@ export function featureNames(partialJson: string): string[] {
     }
   }
   return names;
+}
+
+const LEVEL = /"level"\s*:\s*"(none|automation|ml|llm|agent)"/g;
+
+/** The Planner agent's levels written so far, in order. */
+export function levelsSoFar(partialJson: string): ("none" | "automation" | "ml" | "llm" | "agent")[] {
+  return [...partialJson.matchAll(LEVEL)].map((m) => m[1] as "none" | "automation" | "ml" | "llm" | "agent");
 }

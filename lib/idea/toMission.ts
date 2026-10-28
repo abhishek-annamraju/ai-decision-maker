@@ -13,8 +13,8 @@ export function ideaId(idea: string): string {
 }
 
 /**
- * Turns Claude's analysis into a playable mission: its sub-features become the breakdown steps (with
- * Claude's rung as the recommendation) and the generic lever deck supplies the cards. Every number is
+ * Turns the agents' analysis into a playable mission: its sub-features become the breakdown steps (with
+ * the planner agent's rung as the recommendation) and the generic lever deck supplies the cards. Every number is
  * clamped and every string trimmed, so an odd answer can't break the game or the layout.
  */
 export function analysisToMission(analysis: IdeaAnalysis, idea: string, model: string): Mission {
@@ -56,6 +56,7 @@ export function analysisToMission(analysis: IdeaAnalysis, idea: string, model: s
     ai: {
       model,
       recommendation: cut(analysis.recommendation, 500),
+      watchOuts: (analysis.watchOuts ?? []).slice(0, 3).map((w) => cut(w, 200)),
       dataSensitivity: analysis.dataSensitivity,
     },
   };

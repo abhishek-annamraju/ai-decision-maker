@@ -27,7 +27,8 @@ await page.getByRole('button', { name: 'Check it' }).click();
 await page.waitForURL(/\/idea\?q=/);
 await page.getByText('Read the invoice fields').waitFor({ timeout: 10_000 });
 await page.getByRole('button', { name: 'Break it down' }).waitFor({ timeout: 15_000 });
-if (!(await page.getByText('test fixture (no Claude call)').first().isVisible())) fail('model label missing on the brief');
+if (!(await page.getByText('Test data, not a live plan').first().isVisible())) fail('fixture notice missing on the brief');
+if (!(await page.getByText('Nex’s recommendation').first().isVisible())) fail('Nex’s recommendation missing on the brief');
 
 await page.getByRole('button', { name: 'Break it down' }).click();
 for (let i = 0; i < 6 && !(await page.getByRole('button', { name: 'Start the decisions' }).count()); i++) {
@@ -55,7 +56,7 @@ console.log('fixture idea → debrief:', await page.locator('.verdict').innerTex
 const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
 phone.on('pageerror', (e) => errors.push(e.message));
 await phone.goto(`${noKey}/idea?q=${encodeURIComponent(IDEA)}`);
-await phone.getByText(/Live analysis isn’t switched on/).waitFor({ timeout: 10_000 });
+await phone.getByText(/live planning isn’t switched on/).waitFor({ timeout: 10_000 });
 console.log('no key → friendly message with a link to the missions');
 
 await browser.close();

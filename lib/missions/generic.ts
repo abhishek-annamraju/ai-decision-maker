@@ -2,7 +2,7 @@ import type { Card, Ctx } from "@/lib/types";
 
 /**
  * A lever deck that fits any idea, used for ideas a visitor types in. Cards adapt to the situation the
- * same way the authored missions do: the data sensitivity (set from Claude's analysis as a starting
+ * same way the authored missions do: the data sensitivity (set from the intake agent's brief as a starting
  * flag) decides what hosting is allowed and whether residency comes up, and the rungs the player chose
  * decide whether model, quality and hosting questions appear at all.
  */

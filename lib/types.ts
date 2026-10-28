@@ -116,10 +116,11 @@ export interface Mission {
   lesson: string;
   /** Starting situation, e.g. a data sensitivity already known before the first card. */
   initialFlags?: Flags;
-  /** Set when Claude analysed a visitor's own idea, so the UI can say so and show its advice. */
+  /** Set when Nex's agents planned a visitor's own idea, so the UI can show their advice. */
   ai?: {
     model: string;
     recommendation: string;
+    watchOuts: string[];
     dataSensitivity: string;
   };
 }

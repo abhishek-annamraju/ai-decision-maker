@@ -14,18 +14,31 @@ const SENSITIVITY: Record<string, string> = {
   regulated: "Regulated data",
 };
 
-/** What Claude made of the visitor's idea, labelled with the model that produced it. */
+/** Nex's plan for the visitor's idea: the advisor agent's recommendation and watch-outs. */
 export function AiRead({ mission }: { mission: Mission }) {
   if (!mission.ai) return null;
+  const fixture = mission.ai.model.startsWith("test fixture");
   return (
     <section className="mt-5 rounded-xl border border-tier-none/50 bg-[var(--success-soft)] p-4">
       <p className="flex flex-wrap items-center gap-2 text-xs font-bold uppercase tracking-wider text-success">
-        <Icon name="quality" size={14} /> AI recommendation
-        <span className="rounded-full border border-success/30 px-2 py-0.5 font-mono text-[0.65rem] normal-case tracking-normal">
-          {mission.ai.model}
-        </span>
+        <Icon name="quality" size={14} /> Nex’s recommendation
+        {fixture && (
+          <span className="rounded-full border border-warning/40 px-2 py-0.5 normal-case tracking-normal text-warning">
+            Test data, not a live plan
+          </span>
+        )}
       </p>
       <p className="mt-2">{mission.ai.recommendation}</p>
+      {mission.ai.watchOuts.length > 0 && (
+        <ul className="mt-2 grid gap-1 text-sm">
+          {mission.ai.watchOuts.map((w) => (
+            <li key={w} className="flex gap-2">
+              <Icon name="risk" size={14} className="mt-0.5 shrink-0 text-warning" />
+              {w}
+            </li>
+          ))}
+        </ul>
+      )}
       <p className="mt-2 text-sm text-muted">
         Data: <span className="font-semibold text-foreground">{SENSITIVITY[mission.ai.dataSensitivity] ?? mission.ai.dataSensitivity}</span>.
         The hosting and data cards adapt to it.

@@ -9,13 +9,22 @@ import { Actions, Eyebrow, Stage, StageTitle } from "@/components/game/Stage";
 import { IdeaForm } from "@/components/idea/IdeaForm";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
-import { IdeaAnalysisSchema, type AnalyzeEvent, type IdeaAnalysis } from "@/lib/idea/schema";
+import { AGENTS } from "@/lib/agents/pipeline";
+import { tierName } from "@/lib/catalog";
+import { IdeaAnalysisSchema, type AgentId, type AnalyzeEvent, type IdeaAnalysis } from "@/lib/idea/schema";
+import { TIER_CLASSES } from "@/lib/theme";
 import { analysisToMission, ideaId } from "@/lib/idea/toMission";
-import type { Mission } from "@/lib/types";
+import type { Mission, TierId } from "@/lib/types";
 import { useHasMounted } from "@/lib/useHasMounted";
 
+interface Progress {
+  agents: Partial<Record<AgentId, "start" | "done">>;
+  features: string[];
+  levels: (TierId | undefined)[];
+}
+
 type State =
-  | { kind: "analyzing"; features: string[] }
+  | ({ kind: "analyzing" } & Progress)
   | { kind: "ready"; mission: Mission }
   | { kind: "error"; message: string; code: string };
 
@@ -59,7 +68,7 @@ async function* readEvents(res: Response): AsyncGenerator<AnalyzeEvent> {
 }
 
 /**
- * The visitor's own idea, end to end: Claude analyses it (sub-features stream in as they're written),
+ * The visitor's own idea, end to end: Nex's four agents plan it (progress streams in as they work),
  * then it becomes a mission played exactly like the authored ones. A retry remounts a fresh session.
  */
 export function IdeaRun({ idea }: { idea: string }) {
@@ -85,7 +94,7 @@ function IdeaSession({ idea, onRetry }: { idea: string; onRetry: () => void }) {
     () => (cached ? analysisToMission(cached.analysis, idea, cached.model) : null),
     [cached, idea]
   );
-  const [state, setState] = useState<State>({ kind: "analyzing", features: [] });
+  const [state, setState] = useState<State>({ kind: "analyzing", agents: {}, features: [], levels: [] });
 
   useEffect(() => {
     if (!mounted || cached) return;
@@ -104,8 +113,17 @@ function IdeaSession({ idea, onRetry }: { idea: string; onRetry: () => void }) {
           return;
         }
         for await (const event of readEvents(res)) {
-          if (event.type === "feature") {
+          if (event.type === "stage") {
+            setState((s) => (s.kind === "analyzing" ? { ...s, agents: { ...s.agents, [event.agent]: event.status } } : s));
+          } else if (event.type === "feature") {
             setState((s) => (s.kind === "analyzing" ? { ...s, features: [...s.features, event.name] } : s));
+          } else if (event.type === "level") {
+            setState((s) => {
+              if (s.kind !== "analyzing") return s;
+              const levels = [...s.levels];
+              levels[event.index] = event.level;
+              return { ...s, levels };
+            });
           } else if (event.type === "done") {
             writeCache(idea, event.analysis, event.model);
             setState({ kind: "ready", mission: analysisToMission(event.analysis, idea, event.model) });
@@ -147,75 +165,102 @@ function IdeaSession({ idea, onRetry }: { idea: string; onRetry: () => void }) {
     );
   }
 
-  return <Analyzing idea={idea} features={state.features} />;
+  return <Analyzing idea={idea} progress={state} />;
 }
 
-const STEPS = ["Tell your idea", "Split it into sub-features", "Plan the level for each", "Let AI tell what works best"];
+const NEX_LINES: Record<AgentId, string> = {
+  intake: "Reading your idea and writing a short brief…",
+  splitter: "Splitting it into sub-features…",
+  planner: "Planning the right level of AI for each one…",
+  advisor: "Working out what works best overall…",
+};
 
-/** The live "video": the idea, then sub-features appearing as Claude writes them, with elapsed time. */
-function Analyzing({ idea, features }: { idea: string; features: string[] }) {
+/**
+ * The live "video": each agent's step lights up as it works, sub-features stream in from the splitter
+ * agent, and levels land on them from the planner agent.
+ */
+function Analyzing({ idea, progress }: { idea: string; progress: Progress }) {
   const [seconds, setSeconds] = useState(0);
   useEffect(() => {
     const id = setInterval(() => setSeconds((s) => s + 1), 1000);
     return () => clearInterval(id);
   }, []);
-  // Step 1 (the idea) is done; Claude is on step 2 while sub-features stream in.
-  const active = 1;
+  const working = AGENTS.find((a) => progress.agents[a.id] === "start");
 
   return (
     <Stage className="mx-auto mt-6 max-w-2xl">
       <NexSays
-        moment={
-          features.length === 0
-            ? { emotion: "think", line: "Claude is reading your idea…" }
-            : { emotion: "nerd", line: `Splitting it up: ${features.length} sub-feature${features.length === 1 ? "" : "s"} so far.` }
-        }
+        moment={{
+          emotion: working?.id === "planner" ? "idea" : working?.id === "splitter" ? "nerd" : "think",
+          line: working ? NEX_LINES[working.id] : "Getting started…",
+        }}
         className="mb-5"
       />
       <Eyebrow>
-        Analysing with Claude · <span className="font-mono normal-case">{seconds}s</span>
+        Nex is planning your project’s AI · <span className="font-mono normal-case">{seconds}s</span>
       </Eyebrow>
       <StageTitle>{idea}</StageTitle>
 
-      <ol className="mt-5 grid gap-2" aria-label="Progress">
-        {STEPS.map((s, i) => (
-          <li
-            key={s}
-            className={clsx(
-              "flex items-center gap-2 text-sm",
-              i < active ? "text-success" : i === active ? "font-semibold text-foreground" : "text-muted"
-            )}
-          >
-            <span
-              aria-hidden="true"
+      <ol className="mt-5 grid gap-2 sm:grid-cols-2" aria-label="Progress">
+        {AGENTS.map((a, i) => {
+          const status = progress.agents[a.id];
+          return (
+            <li
+              key={a.id}
               className={clsx(
-                "grid size-5 place-items-center rounded-full border-2 text-[0.65rem] font-bold",
-                i < active ? "border-success bg-success text-surface" : "border-current"
+                "flex items-center gap-2.5 rounded-xl border px-3 py-2 text-sm transition-colors",
+                status === "start" && "border-accent bg-accent-soft",
+                status === "done" && "border-success/40"
               )}
             >
-              {i < active ? <Icon name="check" size={11} strokeWidth={3} /> : i + 1}
-            </span>
-            {s}
-            {i === active && <span className="motion-safe:animate-pulse text-muted">…</span>}
-          </li>
-        ))}
+              <span
+                aria-hidden="true"
+                className={clsx(
+                  "grid size-6 shrink-0 place-items-center rounded-full border-2 text-[0.7rem] font-bold",
+                  status === "done" ? "border-success bg-success text-surface" : status === "start" ? "border-accent text-accent" : "border-border text-muted"
+                )}
+              >
+                {status === "done" ? <Icon name="check" size={12} strokeWidth={3} /> : i + 1}
+              </span>
+              <span className="min-w-0">
+                <span className={clsx("block font-semibold leading-tight", !status && "text-muted")}>{a.step}</span>
+                <span className="block text-xs text-muted">
+                  {a.name}
+                  {status === "start" ? " · working" : status === "done" ? " · done" : ""}
+                </span>
+              </span>
+            </li>
+          );
+        })}
       </ol>
 
       <ul className="mt-5 grid gap-1.5" aria-live="polite" aria-label="Sub-features found so far">
-        {features.map((f) => (
-          <li
-            key={f}
-            className="flex items-center gap-2 rounded-xl border bg-surface px-3 py-2 text-sm motion-safe:animate-[rise-in_0.35s_ease-out]"
-          >
-            <span className="h-2 w-2 rounded-full bg-tier-automation" aria-hidden="true" />
-            {f}
-          </li>
-        ))}
-        {features.length === 0 && (
-          <li className="rounded-xl border border-dashed px-3 py-2 text-sm text-muted">Sub-features will appear here as Claude writes them.</li>
+        {progress.features.map((f, i) => {
+          const level = progress.levels[i];
+          return (
+            <li
+              key={`${i}-${f}`}
+              className="flex items-center justify-between gap-2 rounded-xl border bg-surface px-3 py-2 text-sm motion-safe:animate-[rise-in_0.35s_ease-out]"
+            >
+              <span className="min-w-0 truncate">{f}</span>
+              {level ? (
+                <span className="inline-flex shrink-0 items-center gap-1.5 text-xs font-semibold motion-safe:animate-[rise-in_0.3s_ease-out]">
+                  <span className={clsx("h-2 w-4 rounded-full", TIER_CLASSES[level].solid)} aria-hidden="true" />
+                  {tierName(level)}
+                </span>
+              ) : (
+                <span className="shrink-0 text-xs text-muted">{progress.agents.planner ? "Planning…" : ""}</span>
+              )}
+            </li>
+          );
+        })}
+        {progress.features.length === 0 && (
+          <li className="rounded-xl border border-dashed px-3 py-2 text-sm text-muted">Sub-features will appear here as Nex works.</li>
         )}
       </ul>
-      <p className="mt-4 text-xs text-muted">Usually 20 to 60 seconds. Personal details like emails and phone numbers are removed before your idea is sent.</p>
+      <p className="mt-4 text-xs text-muted">
+        Four agents, one per step. Usually a minute or two. Personal details like emails and phone numbers are removed before your idea is sent.
+      </p>
     </Stage>
   );
 }

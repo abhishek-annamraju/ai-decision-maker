@@ -22,7 +22,7 @@ export function nexForBrief(mission: Mission): NexMoment {
   if (mission.ai) {
     return {
       emotion: "nerd",
-      line: `Claude split your idea into ${mission.steps.length} sub-features. Let’s see which really need AI.`,
+      line: `I split your idea into ${mission.steps.length} sub-features. Now you pick the level of AI for each, and I’ll show you mine.`,
     };
   }
   return {

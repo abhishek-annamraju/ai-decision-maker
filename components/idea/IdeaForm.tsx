@@ -12,7 +12,7 @@ const EXAMPLES = [
   "Route customer support tickets to the right team",
 ];
 
-/** "Tell your idea": the visitor's own idea goes to /idea, where Claude analyses it. */
+/** "Tell your idea": the visitor's own idea goes to /idea, where Nex's agents plan it. */
 export function IdeaForm({ initial = "", size = "hero" }: { initial?: string; size?: "hero" | "page" }) {
   const router = useRouter();
   const [text, setText] = useState(initial);
@@ -38,7 +38,7 @@ export function IdeaForm({ initial = "", size = "hero" }: { initial?: string; si
       noValidate
     >
       <label htmlFor="idea" className="mb-2 block text-sm font-semibold">
-        Tell your idea <span className="font-normal text-muted">· Claude splits it up and picks the right level of AI</span>
+        Tell your idea <span className="font-normal text-muted">· Nex will help you plan the project’s AI requirements</span>
       </label>
       <div
         className={clsx(
