@@ -1,4 +1,4 @@
-import type { DeltaMeterId, EnvId, MeterId, ModelId, TierId } from '../engine/types';
+import type { DeltaMeterId, EnvId, MeterId, ModelId, TierId } from '@/lib/types';
 
 // All prices are illustrative order-of-magnitude figures for teaching trade-offs,
 // not vendor quotes. The UI labels them as estimates.

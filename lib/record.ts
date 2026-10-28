@@ -1,6 +1,6 @@
-import { DEFAULT_MODEL, ENVS, METERS, MODELS, tierName } from '../data/catalog';
-import { ctxOf, meters, meterStatus, monthlyCost, noModelSteps, optionInsight, usesGenAI, verdict } from './engine';
-import type { Mission, Run } from './types';
+import { DEFAULT_MODEL, ENVS, METERS, MODELS, tierName } from '@/lib/catalog';
+import { ctxOf, meters, meterStatus, monthlyCost, noModelSteps, optionInsight, usesGenAI, verdict } from '@/lib/engine';
+import type { Mission, Run } from '@/lib/types';
 
 const usd = (n: number) => `$${n.toLocaleString('en-US')}`;
 

@@ -1,4 +1,4 @@
-# AI Fit
+# AI Fit Check
 
 A short decision game: **before we spend on AI, decide where it pays for itself.**
 
@@ -20,6 +20,10 @@ The deck evolves: what you answer decides which cards come next. For example, sa
 
 The company is fictional and the data is synthetic. Costs are illustrative estimates for comparing options, not vendor quotes.
 
+## Stack
+
+Same stack as our other apps (modelled on `ai-tutor`): Next.js 16 App Router, React 19, TypeScript, Tailwind CSS 4, framer-motion, Zustand, Vitest and ESLint.
+
 ## Run it
 
 ```bash
@@ -33,6 +37,14 @@ npm run dev
 ## Checks
 
 ```bash
+npm run lint
+```
+
+```bash
+npm run typecheck
+```
+
+```bash
 npm test
 ```
 
@@ -40,7 +52,7 @@ npm test
 npm run build
 ```
 
-The browser smoke test plays two missions on desktop and mobile widths and fails on console errors. It needs Playwright and a running preview server (`npx vite preview --port 4173`):
+The browser smoke test plays two missions at desktop and mobile widths and fails on console errors. It needs Playwright and a running server (`npm run build && npm start`):
 
 ```bash
 npm run e2e
@@ -48,9 +60,10 @@ npm run e2e
 
 ## How it is built
 
-- `src/engine/`: pure game logic: types, scoring, cost model, card branching, decision record. Unit-tested in `engine.test.ts`.
-- `src/data/catalog.ts`: the ladder, model tiers, hosting environments, prices and meters.
-- `src/data/missions/`: each mission is plain data (steps, cards, options, effects). Add a mission by adding a file and listing it in `index.ts`.
-- `src/components/`: React screens: home, brief, breakdown, cards, debrief, meters and the live build panel.
-
-The production build in `dist/` is static and can be hosted anywhere.
+- `app/`: routes. `/` is the mission list; `/mission/[id]` plays a mission (statically generated for each mission).
+- `lib/engine.ts`, `lib/types.ts`, `lib/record.ts`: pure game logic: scoring, cost model, card branching and the decision record. Unit-tested in `lib/engine.test.ts`.
+- `lib/catalog.ts`: the ladder, model tiers, hosting environments, prices and meters.
+- `lib/missions/`: each mission is plain data (steps, cards, options, effects). Add a mission by adding a file and listing it in `index.ts`.
+- `lib/game-store.ts`: Zustand store that remembers each mission's latest result in the browser.
+- `components/ui/`: shared primitives (`Card`, `Pill`, `Button`) using the same theme tokens as our other apps.
+- `components/game/`: the game screens: brief, breakdown, cards, debrief, meters and the live build panel.

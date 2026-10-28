@@ -1,18 +1,18 @@
 // Browser smoke test: plays missions end to end and fails on console errors.
-// Usage: node e2e/smoke.mjs [baseUrl] [screenshotDir]
+// Usage: node e2e/smoke.mjs [baseUrl] [screenshotDir]   (run `npm run build && npm start` first)
 import { createRequire } from 'node:module';
 
 // Resolved via require so a globally installed Playwright works too.
 const { chromium } = createRequire(import.meta.url)('playwright');
 
-const base = process.argv[2] ?? 'http://localhost:4173/';
+const base = process.argv[2] ?? 'http://localhost:3000/';
 const shots = process.argv[3];
 const errors = [];
 
 async function play(page, missionTitle, tierPicks, cardPicks, tag) {
   await page.goto(base);
   if (shots) await page.screenshot({ path: `${shots}/${tag}-0-home.png`, fullPage: true });
-  await page.getByRole('button', { name: new RegExp(missionTitle) }).click();
+  await page.getByRole('link', { name: new RegExp(missionTitle) }).click();
   await page.getByRole('button', { name: 'Break it down' }).click();
 
   for (const tier of tierPicks) {
@@ -26,12 +26,12 @@ async function play(page, missionTitle, tierPicks, cardPicks, tag) {
   await page.getByRole('button', { name: 'Start the decisions' }).click();
 
   for (let i = 0; i < 12; i++) {
-    const title = await page.locator('.stage__title').innerText();
+    const title = await page.getByRole('heading', { level: 2 }).first().innerText();
     if (/Every lever is set/.test(title)) {
       await page.getByRole('button', { name: 'See the debrief' }).click();
       break;
     }
-    const options = page.locator('.options .option:not([disabled])');
+    const options = page.getByRole('group', { name: 'Your options' }).locator('button:not([disabled])');
     const pick = cardPicks[i];
     const target = pick ? options.filter({ hasText: pick }).first() : options.first();
     await target.click();

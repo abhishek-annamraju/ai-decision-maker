@@ -1,4 +1,4 @@
-import type { Ctx, Mission } from '../../engine/types';
+import type { Ctx, Mission } from '@/lib/types';
 
 const anyModel = (ctx: Ctx) => Object.values(ctx.stepTiers).some((t) => t === 'ml' || t === 'llm' || t === 'agent');
 const rulesUseGenAI = (ctx: Ctx) => ctx.stepTiers.rules === 'llm' || ctx.stepTiers.rules === 'agent';

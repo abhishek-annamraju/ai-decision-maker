@@ -1,4 +1,4 @@
-import type { Ctx, Mission } from '../../engine/types';
+import type { Ctx, Mission } from '@/lib/types';
 
 const personal = (ctx: Ctx) => ctx.flags.sensitivity === 'personal';
 const anyModel = (ctx: Ctx) => Object.values(ctx.stepTiers).some((t) => t === 'ml' || t === 'llm' || t === 'agent');

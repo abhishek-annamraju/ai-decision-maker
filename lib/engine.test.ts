@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MISSIONS, missionById } from '../data/missions';
+import { MISSIONS, missionById } from '@/lib/missions';
 import {
   answerCard,
   chooseTier,
@@ -12,8 +12,8 @@ import {
   noModelSteps,
   recommendedId,
   verdict,
-} from './engine';
-import type { Mission, Run, TierId } from './types';
+} from '@/lib/engine';
+import type { Mission, Run, TierId } from '@/lib/types';
 
 /** Plays every card, picking the recommended option (or the given scene choice). */
 function playCards(mission: Mission, run: Run, scene: Record<string, string> = {}): Run {

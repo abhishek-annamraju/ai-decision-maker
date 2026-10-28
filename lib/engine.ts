@@ -7,7 +7,7 @@ import {
   MODELS,
   TIER_CALL_COST,
   TIER_INDEX,
-} from '../data/catalog';
+} from '@/lib/catalog';
 import type {
   Card,
   CardOption,
@@ -21,7 +21,7 @@ import type {
   Run,
   Step,
   TierId,
-} from './types';
+} from '@/lib/types';
 
 const clamp = (n: number, lo = 0, hi = 100) => Math.min(hi, Math.max(lo, n));
 

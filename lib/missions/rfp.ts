@@ -1,4 +1,4 @@
-import type { Ctx, Mission } from '../../engine/types';
+import type { Ctx, Mission } from '@/lib/types';
 
 const sensitivity = (ctx: Ctx) => ctx.flags.sensitivity as 'public' | 'confidential' | 'cui' | undefined;
 const draftsWithModel = (ctx: Ctx) => ctx.stepTiers.draft === 'llm' || ctx.stepTiers.draft === 'agent';
