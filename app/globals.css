@@ -161,55 +161,6 @@
   }
 }
 
-/* Sections rise in as they enter the viewport. Progressive: no scroll timelines or reduced motion
-   means no animation, and the content is visible either way. */
-@keyframes rise-in {
-  from {
-    opacity: 0;
-    translate: 0 32px;
-  }
-}
-.reveal-on-scroll {
-  @media (prefers-reduced-motion: no-preference) {
-    @supports (animation-timeline: view()) {
-      animation: rise-in linear both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 40%;
-    }
-  }
-}
-
-/* How-it-works stream: each step fades in after the previous one, then its line "types" in left to
-   right. Pure CSS with delays from inline custom properties, so nothing is hidden without JavaScript,
-   and reduced motion shows every step at once. Pausing sets animation-play-state on the container. */
-@keyframes stream-in {
-  from {
-    opacity: 0;
-    translate: 0 6px;
-  }
-}
-@keyframes type-in {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0 0 0 0);
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .stream-step {
-    animation: stream-in 0.35s ease-out both;
-    animation-delay: var(--d);
-  }
-  .stream-text {
-    animation: type-in var(--t) steps(var(--n)) both;
-    animation-delay: calc(var(--d) + 0.25s);
-  }
-  .stream-paused * {
-    animation-play-state: paused !important;
-  }
-}
-
 
 /* The five ladder colours as a thin strip, for colourful edges (how-it-works card, headline underline). */
 .ladder-strip {

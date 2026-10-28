@@ -18,11 +18,6 @@ export interface NexMoment {
   line: string;
 }
 
-export const NEX_HOME: NexMoment = {
-  emotion: "happy",
-  line: "Hi, I’m Nex. Let’s find where AI pays for itself, and where it doesn’t.",
-};
-
 export function nexForBrief(mission: Mission): NexMoment {
   return {
     emotion: "listen",

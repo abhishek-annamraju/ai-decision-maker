@@ -1,196 +1,197 @@
 "use client";
 
-import { useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "framer-motion";
 import { clsx } from "clsx";
 import { Nex } from "@/components/game/Nex";
 import { Icon } from "@/components/ui/Icon";
-import { METERS, TIERS } from "@/lib/catalog";
-import { meterStatus } from "@/lib/engine";
+import { IDEA, RECOMMENDATION, SCENES, SUB_FEATURES, TOTAL, frameAt, sceneStart, tierShort } from "@/lib/howVideo";
 import type { NexEmotion } from "@/lib/nex";
-import { brokenDown, finishedMeters, finishedVerdict, showcaseMission as mission } from "@/lib/showcase";
-import { STATUS_CLASSES, TIER_CLASSES } from "@/lib/theme";
+import { TIER_CLASSES } from "@/lib/theme";
 import { useHasMounted } from "@/lib/useHasMounted";
 
-const STEP_GAP = 1.6; // seconds between steps
-const TYPE_TIME = 0.9; // seconds to type one line
-
-interface Step {
-  title: string;
-  line: string;
-  nex: NexEmotion;
-  /** Step colour: a bar, a soft tint and a ring, all from the theme. */
-  color: { bar: string; soft: string; ring: string };
-  visual: ReactNode;
-}
-
-const STEPS: Step[] = [
-  {
-    title: "Pick a mission",
-    line: "A real team’s idea.",
-    nex: "listen",
-    color: { bar: "bg-accent", soft: "bg-accent/12", ring: "ring-accent/40" },
-    visual: (
-      <span className="rounded-full bg-accent/12 px-2 py-0.5 text-[0.7rem] font-semibold ring-1 ring-accent/40">RFP answers</span>
-    ),
-  },
-  {
-    title: "Break it down",
-    line: "Split it into steps.",
-    nex: "think",
-    color: { bar: "bg-tier-automation", soft: "bg-tier-automation/12", ring: "ring-tier-automation/40" },
-    visual: (
-      <span className="flex gap-0.5">
-        {mission.steps.map((s) => (
-          <span key={s.id} className={clsx("h-3 w-3.5 rounded-[3px]", TIER_CLASSES[brokenDown.stepTiers[s.id]!].solid)} />
-        ))}
-      </span>
-    ),
-  },
-  {
-    title: "Climb the ladder",
-    line: "Use the lowest rung that works.",
-    nex: "idea",
-    color: { bar: "bg-tier-ml", soft: "bg-tier-ml/12", ring: "ring-tier-ml/40" },
-    visual: (
-      <span className="flex items-end gap-0.5">
-        {TIERS.map((t, i) => (
-          <span key={t.id} className={clsx("w-2.5 rounded-t-[2px]", TIER_CLASSES[t.id].solid)} style={{ height: 5 + i * 3.5 }} />
-        ))}
-      </span>
-    ),
-  },
-  {
-    title: "Pull the levers",
-    line: "Data, cost and people push back.",
-    nex: "surprised",
-    color: { bar: "bg-tier-agent", soft: "bg-tier-agent/12", ring: "ring-tier-agent/40" },
-    visual: (
-      <span className="flex gap-1 text-foreground/80">
-        <Icon name="lock" size={14} />
-        <Icon name="coins" size={14} />
-        <Icon name="people" size={14} />
-      </span>
-    ),
-  },
-  {
-    title: "Get the debrief",
-    line: "A verdict you can share.",
-    nex: "star",
-    color: { bar: "bg-tier-none", soft: "bg-tier-none/12", ring: "ring-tier-none/40" },
-    visual: (
-      <span className="flex items-end gap-0.5">
-        {METERS.map((m) => (
-          <span
-            key={m.id}
-            className={clsx("w-1.5 rounded-t-[2px]", STATUS_CLASSES[meterStatus(m.id, finishedMeters[m.id])].solid)}
-            style={{ height: 4 + finishedMeters[m.id] / 8 }}
-          />
-        ))}
-      </span>
-    ),
-  },
-];
+const TICK = 50;
+const NEX: NexEmotion[] = ["listen", "think", "idea", "star"];
+const SCENE_COLORS = ["bg-accent", "bg-tier-automation", "bg-tier-ml", "bg-tier-none"];
 
 /**
- * How a mission works, in five one-line steps that stream in one after another and stop on the last.
- * The streaming is CSS (see .stream-step / .stream-text), so every step is in the HTML from the start;
- * React only tracks which step has landed so Nex can react, and offers pause and replay.
+ * How it works, as a short video: one screen that types the idea, streams its sub-features, assigns
+ * each a level and then writes the recommendation, stopping on the last frame. Autoplays once when it
+ * scrolls into view (never under reduced motion), with play/pause/replay and a scrubber to jump.
+ * The last frame doubles as the poster, so the server HTML and no-JS view show the finished result,
+ * and screen readers get the same content as a list.
  */
 export function HowItWorks() {
   const reduce = useReducedMotion();
   const mounted = useHasMounted();
-  const [run, setRun] = useState(0);
-  const [reached, setReached] = useState(0);
+  const box = useRef<HTMLElement>(null);
+  // Autoplay starts once the video is actually on screen (on phones it sits below the missions).
+  const [seen, setSeen] = useState(false);
+  const autoplay = mounted && !reduce && seen;
+  const [clock, setClock] = useState<number | null>(null); // null: not touched by the viewer yet
   const [paused, setPaused] = useState(false);
-  // With motion off everything shows at once, so the walkthrough is already complete.
-  const landed = mounted && reduce ? STEPS.length : reached;
-  const done = landed >= STEPS.length;
-  const nex: NexEmotion = done ? "star" : STEPS[Math.min(landed, STEPS.length - 1)].nex;
+
+  const elapsed = clock ?? (autoplay ? 0 : TOTAL);
+  const running = !paused && elapsed < TOTAL && (clock !== null || autoplay);
+  const f = frameAt(elapsed);
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([e]) => e.isIntersecting && setSeen(true), { threshold: 0.5 });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!running) return;
+    const id = setInterval(() => setClock((c) => Math.min(TOTAL, (c ?? 0) + TICK)), TICK);
+    return () => clearInterval(id);
+  }, [running]);
+
+  const control = f.done
+    ? { label: clock === null ? "Play" : "Replay", icon: clock === null ? null : ("redo" as const), act: () => (setClock(0), setPaused(false)) }
+    : running
+      ? { label: "Pause", icon: null, act: () => setPaused(true) }
+      : { label: "Play", icon: null, act: () => (setClock(elapsed >= TOTAL ? 0 : elapsed), setPaused(false)) };
 
   return (
     <section
+      ref={box}
       aria-labelledby="how-title"
-      className="card-shadow relative min-w-0 overflow-hidden rounded-3xl border border-white/40 bg-surface/85 p-5 backdrop-blur-md dark:border-border"
+      className="card-shadow relative min-w-0 overflow-hidden rounded-3xl border border-white/40 bg-surface/85 p-4 backdrop-blur-md sm:p-5 dark:border-border"
     >
       <span aria-hidden="true" className="ladder-strip absolute inset-x-0 top-0 h-1.5" />
-
-      <div className="flex items-center gap-3">
-        <Nex emotion={nex} size={52} />
-        <div className="min-w-0 flex-1">
-          <h2 id="how-title" className="font-display text-xl font-semibold leading-tight">
-            How it works
-          </h2>
-          <p className="text-sm text-muted">{done ? "That’s it. Pick a mission below." : "A mission in five moves."}</p>
-        </div>
-        {mounted && !reduce && (
-          <button
-            type="button"
-            onClick={() => {
-              if (done) {
-                setRun((r) => r + 1);
-                setReached(0);
-                setPaused(false);
-              } else setPaused((p) => !p);
-            }}
-            aria-label={done ? "Replay" : paused ? "Resume" : "Pause"}
-            className="grid size-9 shrink-0 place-items-center rounded-full bg-surface-2 text-foreground/80 transition-colors hover:bg-accent/12 hover:text-foreground"
-          >
-            {done ? (
-              <Icon name="redo" size={15} />
-            ) : paused ? (
-              <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
-                <path d="M7 5l12 7-12 7z" />
-              </svg>
-            ) : (
-              <svg width="13" height="13" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
-                <rect x="6" y="5" width="4" height="14" rx="1" />
-                <rect x="14" y="5" width="4" height="14" rx="1" />
-              </svg>
-            )}
-          </button>
-        )}
-      </div>
-
-      <ol key={run} className={clsx("mt-4 grid gap-2", paused && "stream-paused")}>
-        {STEPS.map((s, i) => {
-          const isCurrent = !done && i === landed;
-          return (
-            <li
-              key={s.title}
-              className={clsx(
-                "stream-step relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 overflow-hidden rounded-xl py-2 pl-3 pr-3 ring-1 ring-inset transition-shadow",
-                s.color.soft,
-                s.color.ring,
-                isCurrent && "shadow-md"
-              )}
-              style={{ "--d": `${i * STEP_GAP}s` } as CSSProperties}
-            >
-              <span aria-hidden="true" className={clsx("absolute inset-y-0 left-0 w-1", s.color.bar)} />
-              <span className="grid size-7 place-items-center rounded-full bg-surface font-mono text-sm font-semibold shadow-sm">
-                {i + 1}
-              </span>
-              <span className="min-w-0">
-                <span className="block font-semibold leading-tight">{s.title}</span>
-                <span
-                  className="stream-text block truncate text-sm text-foreground/75"
-                  style={{ "--t": `${TYPE_TIME}s`, "--n": s.line.length } as CSSProperties}
-                  onAnimationEnd={(e) => {
-                    if (e.animationName === "type-in") setReached((r) => Math.max(r, i + 1));
-                  }}
-                >
-                  {s.line}
-                </span>
-              </span>
-              <span aria-hidden="true">{s.visual}</span>
-            </li>
-          );
-        })}
+      <h2 id="how-title" className="sr-only">
+        How it works
+      </h2>
+      <ol className="sr-only">
+        {SCENES.map((s) => (
+          <li key={s.id}>{s.title}</li>
+        ))}
+        <li>Example: {IDEA}. {RECOMMENDATION}</li>
       </ol>
 
-      <p className="sr-only" aria-live="polite">
-        {done ? `Finished. ${finishedVerdict.headline} in the example mission.` : ""}
-      </p>
+      {/* The screen. Decorative for assistive tech: the list above carries the same content. */}
+      <div aria-hidden="true" className="relative h-[19.5rem] overflow-hidden rounded-2xl border bg-background/70">
+        <div className="flex items-center gap-1.5 border-b px-3 py-2">
+          <span className="size-2.5 rounded-full bg-tier-agent/70" />
+          <span className="size-2.5 rounded-full bg-tier-ml/70" />
+          <span className="size-2.5 rounded-full bg-tier-none/70" />
+          <span className="ml-2 min-w-0 flex-1 truncate text-xs font-semibold text-muted">
+            Step {f.scene + 1} · {SCENES[f.scene].title}
+          </span>
+          <Nex emotion={NEX[f.scene]} size={30} className="-my-1.5" />
+        </div>
+
+        <div className="grid gap-3 p-3">
+          <div
+            className={clsx(
+              "flex min-h-10 items-center gap-2 rounded-xl border bg-surface px-3 text-sm transition-shadow",
+              f.scene === 0 && "ring-2 ring-accent"
+            )}
+          >
+            <Icon name="idea" size={15} className="shrink-0 text-accent" />
+            <span className="truncate">
+              {IDEA.slice(0, f.ideaChars)}
+              {f.scene === 0 && !f.done && <span className="ml-px inline-block h-4 w-0.5 translate-y-0.5 motion-safe:animate-pulse bg-foreground" />}
+            </span>
+            {f.ideaChars === 0 && <span className="text-muted">Describe your idea…</span>}
+          </div>
+
+          <ul className={clsx("grid gap-1.5 transition-opacity duration-300", f.scene === 3 && "opacity-40")}>
+            {SUB_FEATURES.map((s, i) => (
+              <li
+                key={s.name}
+                className={clsx(
+                  "flex items-center justify-between gap-2 rounded-lg border bg-surface px-2.5 py-1 text-[0.8rem] transition-all duration-300",
+                  i < f.features ? "translate-y-0 opacity-100" : "translate-y-1 opacity-0"
+                )}
+              >
+                <span className="min-w-0 truncate">{s.name}</span>
+                <span
+                  className={clsx(
+                    "inline-flex shrink-0 items-center gap-1 text-[0.7rem] font-semibold transition-all duration-300",
+                    i < f.levels ? "scale-100 opacity-100" : "scale-75 opacity-0"
+                  )}
+                >
+                  <span className={clsx("h-2 w-3.5 rounded-full", TIER_CLASSES[s.tier].solid)} />
+                  {tierShort(s.tier)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div
+          className={clsx(
+            "absolute inset-x-3 bottom-3 rounded-xl border border-tier-none/50 bg-surface p-3 shadow-lg transition-all duration-400",
+            f.scene === 3 ? "translate-y-0 opacity-100" : "translate-y-6 opacity-0"
+          )}
+        >
+          <p className="mb-1 flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-success">
+            <Icon name="quality" size={13} /> AI recommendation
+          </p>
+          <p className="min-h-[3.75rem] text-sm leading-snug">
+            {f.text}
+            {f.scene === 3 && !f.done && <span className="ml-0.5 inline-block h-3.5 w-0.5 translate-y-0.5 motion-safe:animate-pulse bg-foreground" />}
+          </p>
+        </div>
+      </div>
+
+      {/* Controls: play/pause/replay and a four-part scrubber. */}
+      <div className="mt-3 flex items-center gap-3">
+        <button
+          type="button"
+          onClick={control.act}
+          aria-label={control.label}
+          className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-accent-contrast transition hover:bg-accent/90"
+        >
+          {control.icon ? (
+            <Icon name={control.icon} size={16} />
+          ) : running ? (
+            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+              <rect x="6" y="5" width="4" height="14" rx="1" />
+              <rect x="14" y="5" width="4" height="14" rx="1" />
+            </svg>
+          ) : (
+            <svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true" fill="currentColor">
+              <path d="M7 5l12 7-12 7z" />
+            </svg>
+          )}
+        </button>
+        <ol className="grid flex-1 grid-cols-4 gap-1.5" aria-label="Jump to a step">
+          {SCENES.map((s, i) => {
+            const fill = i < f.scene || f.done ? 1 : i === f.scene ? f.local : 0;
+            return (
+              <li key={s.id}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setClock(sceneStart(i));
+                    setPaused(false);
+                  }}
+                  aria-label={`Step ${i + 1}: ${s.title}`}
+                  aria-current={i === f.scene ? "step" : undefined}
+                  className="group grid w-full gap-1 text-left"
+                >
+                  <span className="block h-1.5 overflow-hidden rounded-full bg-foreground/15">
+                    <span className={clsx("block h-full rounded-full", SCENE_COLORS[i])} style={{ width: `${fill * 100}%` }} />
+                  </span>
+                  <span
+                    className={clsx(
+                      "truncate text-[0.7rem] font-semibold",
+                      i === f.scene ? "text-foreground" : "text-muted group-hover:text-foreground"
+                    )}
+                  >
+                    {i + 1}. {s.short}
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </div>
     </section>
   );
 }
