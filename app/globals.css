@@ -178,3 +178,12 @@
     }
   }
 }
+
+/* The active carousel dot fills over the slide's dwell time, so rotation is visible and predictable. */
+@keyframes carousel-fill {
+  from { width: 0; }
+  to { width: 100%; }
+}
+.carousel-progress {
+  animation: carousel-fill linear forwards;
+}

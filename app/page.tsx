@@ -1,6 +1,9 @@
+import { MissionList } from "@/components/game/MissionList";
 import { NexSays } from "@/components/game/Nex";
 import { HeroBackdrop } from "@/components/home/HeroBackdrop";
-import { HomeJourney } from "@/components/home/HomeJourney";
+import { HowItWorksCarousel } from "@/components/home/HowItWorksCarousel";
+import { InView } from "@/components/home/InView";
+import { LeverMap } from "@/components/viz/LeverMap";
 import { NEX_HOME } from "@/lib/nex";
 
 export default function Home() {
@@ -8,8 +11,9 @@ export default function Home() {
     <>
       <HeroBackdrop />
 
-      <section className="flex min-h-[34rem] items-center py-10 sm:min-h-[36rem]">
-        <div className="max-w-2xl">
+      {/* minmax(0, …) columns: the carousel's truncated rows must not widen the page on phones. */}
+      <section className="grid grid-cols-[minmax(0,1fr)] items-center gap-10 py-8 lg:min-h-[38rem] lg:grid-cols-[minmax(0,1fr)_minmax(0,29rem)] lg:gap-12">
+        <div>
           <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-muted">AI Fit Check</p>
           <h1 className="text-balance mt-3 font-display text-4xl font-semibold leading-[1.06] sm:text-6xl">
             Before we spend on AI, decide where it pays for itself.
@@ -19,24 +23,35 @@ export default function Home() {
             geopolitics and people. Sometimes the best answer is no AI.
           </p>
           <NexSays moment={NEX_HOME} size={84} className="mt-7" />
-          <div className="mt-8 flex flex-wrap gap-3">
-            <a
-              href="#rung"
-              className="inline-flex min-h-12 items-center justify-center rounded-full bg-accent px-6 text-base font-semibold text-accent-contrast shadow-sm transition hover:bg-accent/90 hover:shadow-md"
-            >
-              Start the 2-minute warm-up
-            </a>
-            <a
-              href="#missions"
-              className="inline-flex min-h-12 items-center justify-center rounded-full border border-foreground/15 bg-surface/70 px-6 text-base font-semibold backdrop-blur transition hover:bg-surface"
-            >
-              Skip to missions
-            </a>
-          </div>
+          <a
+            href="#missions"
+            className="mt-8 inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-accent px-6 text-base font-semibold text-accent-contrast shadow-sm transition hover:bg-accent/90 hover:shadow-md"
+          >
+            Choose a mission
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+              <path d="M12 5v14M6 13l6 6 6-6" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
+          </a>
         </div>
+        <HowItWorksCarousel />
       </section>
 
-      <HomeJourney />
+      <section id="missions" aria-labelledby="missions-title" className="mt-12 scroll-mt-6">
+        <InView>
+          <h2 id="missions-title" className="font-display text-3xl font-semibold leading-tight sm:text-4xl">
+            Missions
+          </h2>
+          <p className="mt-2 max-w-[60ch] text-lg text-muted">
+            Three internal ideas. Each takes about five minutes and ends with a decision record you can share.
+          </p>
+          <div className="mt-6">
+            <MissionList />
+          </div>
+          <div className="mt-6">
+            <LeverMap />
+          </div>
+        </InView>
+      </section>
 
       <p className="mt-16 text-sm text-muted">
         Fictional company and synthetic data. Costs are illustrative estimates for comparing options, not vendor quotes.
