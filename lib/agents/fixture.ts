@@ -1,5 +1,6 @@
 import type { ArchitectOutput } from "@/lib/agents/architect";
 import type { PlannerOutput } from "@/lib/agents/planner";
+import type { QuestionerOutput } from "@/lib/agents/questioner";
 import type { Callers } from "@/lib/agents/run";
 import type { SplitterOutput } from "@/lib/agents/splitter";
 import { usesModel, type Level } from "@/lib/levels";
@@ -26,7 +27,106 @@ export const FIXTURE_SPLIT: SplitterOutput = {
     { name: "Review and approve answers", detail: "An expert checks and signs off each answer.", core: true },
     { name: "Track which answers were reused", detail: "Record where each answer went.", core: false },
   ],
-  guesses: { volume: "lt1k", data: "internal", mistakes: "costly", speed: "minutes" },
+};
+
+/** Questions written for the RFP idea, the way the Questioner agent would. */
+export const FIXTURE_QUESTIONS: QuestionerOutput = {
+  questions: [
+    {
+      lever: "scale",
+      topic: "Bids a month",
+      ask: "How many RFPs and security questionnaires do you answer a month?",
+      why: "Volume decides what each answer may cost.",
+      unit: "questionnaires",
+      options: [
+        { label: "Under 10", amount: 5 },
+        { label: "10 to 50", amount: 30 },
+        { label: "50 to 200", amount: 120 },
+        { label: "Over 200", amount: 300 },
+      ],
+      suggested: 1,
+    },
+    {
+      lever: "other",
+      topic: "Questions per bid",
+      ask: "How many questions does a typical questionnaire have?",
+      why: "Drafting runs once per question.",
+      unit: "",
+      options: [
+        { label: "Under 50", amount: null },
+        { label: "50 to 200", amount: null },
+        { label: "Over 200", amount: null },
+      ],
+      suggested: 1,
+    },
+    {
+      lever: "budget",
+      topic: "Monthly budget",
+      ask: "What can you spend each month to run it?",
+      why: "It rules some models and hosting in or out.",
+      unit: "",
+      options: [
+        { label: "Under $500", amount: 500 },
+        { label: "$500 to $2,000", amount: 2000 },
+        { label: "$2,000 to $10,000", amount: 10000 },
+        { label: "More than $10,000", amount: null },
+      ],
+      suggested: 1,
+    },
+    {
+      lever: "data",
+      topic: "Bid content",
+      ask: "What is the most sensitive content in your bids?",
+      why: "Sensitive content limits where AI can run.",
+      unit: "",
+      options: [
+        { label: "Public marketing material", amount: null },
+        { label: "Internal pricing and plans", amount: null },
+        { label: "Controlled government information (CUI)", amount: null },
+      ],
+      suggested: 1,
+    },
+    {
+      lever: "accuracy",
+      topic: "Cost of a wrong answer",
+      ask: "If a wrong answer goes out in a bid, what happens?",
+      why: "Decides how closely people review drafts.",
+      unit: "",
+      options: [
+        { label: "We fix it in the next round", amount: 1 },
+        { label: "We could lose the bid", amount: 2 },
+        { label: "Contract or legal exposure", amount: 3 },
+      ],
+      suggested: 1,
+    },
+    {
+      lever: "speed",
+      topic: "Draft turnaround",
+      ask: "How fast do first drafts need to be ready?",
+      why: "Work that can wait can be batched for less.",
+      unit: "",
+      options: [
+        { label: "Within minutes", amount: null },
+        { label: "The same day", amount: null },
+        { label: "Within a few days", amount: null },
+      ],
+      suggested: 1,
+    },
+    {
+      lever: "hosting",
+      topic: "Your cloud",
+      ask: "Where does your company run software today?",
+      why: "Using what you have is faster to approve.",
+      unit: "",
+      options: [
+        { label: "AWS", amount: null },
+        { label: "Microsoft Azure", amount: null },
+        { label: "Google Cloud", amount: null },
+        { label: "Our own servers", amount: null },
+      ],
+      suggested: 0,
+    },
+  ],
 };
 
 /** A level for any step name, by its first verb, so fixture plans fit user-added steps too. */
@@ -125,7 +225,7 @@ export function fixtureStack(aiSteps: { index: number; level: Level }[], runs: n
 
 function architectOutput(user: string): ArchitectOutput {
   const aiSteps = tagged<{ index: number; level: Level }[]>(user, "ai-steps");
-  const runs = Number(user.match(/<volume>\n([\d,]+)/)?.[1].replace(/,/g, "") ?? 500);
+  const runs = Number(user.match(/<volume>\nAbout ([\d,]+)/)?.[1].replace(/,/g, "") ?? 30);
   return fixtureStack(aiSteps, runs);
 }
 
@@ -133,7 +233,14 @@ export function fixtureCallers(delayMs = 350): Callers {
   const pause = () => new Promise((r) => setTimeout(r, delayMs));
   return {
     async structured(spec, user, onText) {
-      const output = spec.id === "splitter" ? FIXTURE_SPLIT : spec.id === "planner" ? plannerOutput(user) : architectOutput(user);
+      const output =
+        spec.id === "splitter"
+          ? FIXTURE_SPLIT
+          : spec.id === "questioner"
+            ? FIXTURE_QUESTIONS
+            : spec.id === "planner"
+              ? plannerOutput(user)
+              : architectOutput(user);
       const json = JSON.stringify(output);
       // Stream it in a few chunks, like the real model, so live progress is exercised too.
       for (let i = 1; i <= 4; i++) {

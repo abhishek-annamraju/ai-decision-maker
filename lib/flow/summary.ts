@@ -1,6 +1,6 @@
 import { stackCost, usd } from "@/lib/flow/cost";
-import { answerLines, budgetCap } from "@/lib/flow/questions";
-import type { Session } from "@/lib/flow/store";
+import { budgetCapOf, factLines } from "@/lib/flow/questions";
+import { sessionFacts, type Session } from "@/lib/flow/store";
 import { LEVELS } from "@/lib/levels";
 
 /** The whole plan as Markdown, ready to paste into a doc or a ticket. */
@@ -8,8 +8,8 @@ export function planMarkdown(idea: string, s: Session): string {
   const steps = s.subSteps.filter((x) => x.chosen);
   const out = [`# ${s.title || idea}`, "", `**Idea:** ${idea}`, ""];
 
-  const answers = answerLines(s.answers);
-  if (answers.length) out.push("## What we know", ...answers.map((a) => `- ${a}`), "");
+  const facts = sessionFacts(s);
+  if (facts.length) out.push("## What we know", ...factLines(facts).map((a) => `- ${a}`), "");
 
   if (s.plan) {
     out.push("## Where AI fits", s.plan.summary, "");
@@ -31,7 +31,7 @@ export function planMarkdown(idea: string, s: Session): string {
     });
     out.push("", `**How it runs together:** ${s.stack.glue.pattern} Tools: ${s.stack.glue.tools}.`);
     for (const f of s.stack.fixedCosts) out.push(`- ${f.item}: ${usd(f.usdPerMonth)} a month. ${f.why}`);
-    const cap = budgetCap(s.answers);
+    const cap = budgetCapOf(facts);
     out.push(
       "",
       `**Estimated running cost:** ${usd(cost.total)} a month${cap === null ? "" : `, against a budget of up to ${usd(cap)}`}. Estimates from list prices; check before buying.`

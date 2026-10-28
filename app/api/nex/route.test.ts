@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { NexEvent, PlanResult, SplitResult, StackResult } from "@/lib/flow/schema";
+import { factsFrom } from "@/lib/flow/questions";
+import type { AskResult, NexEvent, PlanResult, SplitResult, StackResult } from "@/lib/flow/schema";
 
 const IDEA = "Answer RFP and security questionnaires faster";
 
@@ -56,16 +57,19 @@ describe("POST /api/nex", () => {
     expect((await res.json()).code).toBe("not_configured");
   });
 
-  it("runs the three stages end to end (fixture mode)", async () => {
+  it("runs the four stages end to end (fixture mode)", async () => {
     fixture();
     const splitEv = await events(await post({ stage: "split", idea: IDEA }, "10.0.0.2"));
     const split = done<SplitResult>(splitEv);
     expect(splitEv.filter((e) => e.type === "item")).toHaveLength(split.steps.length);
-    expect(split.guesses.data).toBe("internal");
 
     const steps = split.steps.filter((s) => s.core).map(({ name, detail }) => ({ name, detail }));
-    const answers = { ...split.guesses, budget: "500-2k", cloud: "aws", providers: "any", team: "devs" };
-    const planEv = await events(await post({ stage: "plan", idea: IDEA, title: split.title, steps, answers }, "10.0.0.2"));
+    const askEv = await events(await post({ stage: "ask", idea: IDEA, title: split.title, steps }, "10.0.0.2"));
+    const { questions } = done<AskResult>(askEv);
+    expect(askEv.filter((e) => e.type === "item").map((e) => e.type === "item" && e.label)).toEqual(questions.map((q) => q.ask));
+    const facts = factsFrom(questions, questions.map((q) => q.suggested));
+
+    const planEv = await events(await post({ stage: "plan", idea: IDEA, title: split.title, steps, facts }, "10.0.0.2"));
     const plan = done<PlanResult>(planEv);
     expect(plan.steps).toHaveLength(steps.length);
     expect(planEv.filter((e) => e.type === "item").map((e) => e.type === "item" && e.label)).toEqual(plan.steps.map((s) => s.level));
@@ -77,7 +81,7 @@ describe("POST /api/nex", () => {
           idea: IDEA,
           title: split.title,
           steps: steps.map((s, i) => ({ ...s, level: plan.steps[i].level, personChecks: plan.steps[i].personChecks })),
-          answers,
+          facts,
         },
         "10.0.0.2"
       )
@@ -90,7 +94,7 @@ describe("POST /api/nex", () => {
   it("rate-limits a visitor after a burst", async () => {
     fixture();
     let last = 0;
-    for (let i = 0; i < 25; i++) {
+    for (let i = 0; i < 33; i++) {
       const res = await post({ stage: "split", idea: IDEA }, "9.9.9.9");
       last = res.status;
       await res.text();

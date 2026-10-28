@@ -197,3 +197,14 @@
     translate: 0 8px;
   }
 }
+
+/* An answer card locking in its value. Only used under motion-safe. */
+@keyframes lock-in {
+  0% {
+    scale: 0.96;
+    background-color: var(--accent-soft);
+  }
+  60% {
+    scale: 1.02;
+  }
+}

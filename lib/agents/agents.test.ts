@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest";
 import { fixtureCallers } from "@/lib/agents/fixture";
 import { stringsFor } from "@/lib/agents/partial";
 import { buildSystemPrompt, SHARED_GUARDRAILS } from "@/lib/agents/prompt";
-import { AGENTS, AgentError, runStage, type Callers } from "@/lib/agents/run";
-import { SplitterSchema } from "@/lib/agents/splitter";
-import type { NexEvent, PlanResult, SplitResult, StackResult } from "@/lib/flow/schema";
+import { AGENTS, AgentError, cleanQuestions, runStage, type Callers } from "@/lib/agents/run";
+import type { Fact, Question } from "@/lib/flow/questions";
+import { QuestionerSchema } from "@/lib/agents/questioner";
+import type { AskResult, NexEvent, PlanResult, SplitResult, StackResult } from "@/lib/flow/schema";
 
 const IDEA = "Answer RFP and security questionnaires faster";
 const quick = fixtureCallers(0);
@@ -37,10 +38,10 @@ describe("agent prompts", () => {
     for (const word of ["PII", "hallucination", "role", "Prompt injection"]) expect(all).toContain(word);
   });
 
-  it("only lets the splitter guess real options", () => {
-    const base = { offTopic: false, offTopicReason: "", title: "t", steps: [] };
-    expect(SplitterSchema.safeParse({ ...base, guesses: { volume: "lt1k", data: "internal", mistakes: "minor", speed: "unsure" } }).success).toBe(true);
-    expect(SplitterSchema.safeParse({ ...base, guesses: { volume: "lots", data: "internal", mistakes: "minor", speed: "unsure" } }).success).toBe(false);
+  it("only lets the questioner use known levers", () => {
+    const q = { topic: "t", ask: "a", why: "w", unit: "", options: [{ label: "x", amount: null }], suggested: 0 };
+    expect(QuestionerSchema.safeParse({ questions: [{ ...q, lever: "budget" }] }).success).toBe(true);
+    expect(QuestionerSchema.safeParse({ questions: [{ ...q, lever: "vibes" }] }).success).toBe(false);
   });
 });
 
@@ -51,12 +52,37 @@ describe("live parsing", () => {
 });
 
 describe("stages", () => {
-  it("split: streams sub-step names and keeps only real guesses", async () => {
+  it("split: streams sub-step names as they are written", async () => {
     const { events, emit } = collect();
     const { result } = await runStage({ stage: "split", idea: IDEA }, quick, emit);
     const split = result as SplitResult;
     expect(events.filter((e) => e.type === "item").map((e) => e.type === "item" && e.label)).toEqual(split.steps.map((s) => s.name));
-    expect(Object.values(split.guesses)).not.toContain("unsure");
+  });
+
+  it("ask: questions are written for the idea and cover the required levers", async () => {
+    const { result } = await runStage({ stage: "ask", idea: IDEA, title: "t", steps: [{ name: "Draft answers", detail: "" }] }, quick, () => {});
+    const { questions } = result as AskResult;
+    expect(questions[0].ask).toMatch(/questionnaires/);
+    for (const lever of ["scale", "budget", "data", "accuracy", "speed", "hosting"]) expect(questions.map((q) => q.lever)).toContain(lever);
+  });
+
+  it("ask: drops unusable questions and fixes a pick that points nowhere", () => {
+    const q = (over: Partial<Question>): Question => ({
+      lever: "speed",
+      topic: "t",
+      ask: "a",
+      why: "w",
+      unit: "",
+      options: [
+        { label: "x", amount: null },
+        { label: "y", amount: null },
+      ],
+      suggested: 0,
+      ...over,
+    });
+    const cleaned = cleanQuestions([q({ suggested: 7 }), q({}), q({ lever: "data", options: [{ label: "only", amount: null }] }), q({ lever: "other" }), q({ lever: "other" })]);
+    expect(cleaned.map((x) => x.lever)).toEqual(["speed", "other", "other"]);
+    expect(cleaned[0].suggested).toBe(0);
   });
 
   it("split: stops on an off-topic idea", async () => {
@@ -79,7 +105,8 @@ describe("stages", () => {
         model: "m",
       }),
     };
-    const { result } = await runStage({ stage: "plan", idea: IDEA, title: "t", steps, answers: { mistakes: "serious" } }, careless, () => {});
+    const serious: Fact = { lever: "accuracy", topic: "t", question: "q", answer: "Legal exposure", amount: 3, unit: "" };
+    const { result } = await runStage({ stage: "plan", idea: IDEA, title: "t", steps, facts: [serious] }, careless, () => {});
     const plan = result as PlanResult;
     expect(plan.steps.map((s) => s.personChecks)).toEqual([true, false]);
   });
@@ -93,7 +120,7 @@ describe("stages", () => {
       { name: "A step", detail: "" },
       { name: "Another step", detail: "" },
     ];
-    await expect(runStage({ stage: "plan", idea: IDEA, title: "t", steps, answers: {} }, skipping, () => {})).rejects.toBeInstanceOf(AgentError);
+    await expect(runStage({ stage: "plan", idea: IDEA, title: "t", steps, facts: [] }, skipping, () => {})).rejects.toBeInstanceOf(AgentError);
   });
 
   it("stack: covers exactly the steps that need a model, and skips the agent when none do", async () => {
@@ -102,10 +129,11 @@ describe("stages", () => {
       { name: "Approve", detail: "", level: "none" as const, personChecks: true },
       { name: "Draft", detail: "", level: "llm" as const, personChecks: true },
     ];
-    const { result } = await runStage({ stage: "stack", idea: IDEA, title: "t", steps, answers: { volume: "lt1k" } }, quick, () => {});
+    const volume: Fact = { lever: "scale", topic: "t", question: "q", answer: "10 to 50", amount: 30, unit: "questionnaires" };
+    const { result } = await runStage({ stage: "stack", idea: IDEA, title: "t", steps, facts: [volume] }, quick, () => {});
     expect((result as StackResult).items.map((i) => i.index)).toEqual([0, 2]);
 
-    const none = await runStage({ stage: "stack", idea: IDEA, title: "t", steps: [steps[1]], answers: {} }, quick, () => {});
+    const none = await runStage({ stage: "stack", idea: IDEA, title: "t", steps: [steps[1]], facts: [] }, quick, () => {});
     expect((none.result as StackResult).items).toEqual([]);
   });
 

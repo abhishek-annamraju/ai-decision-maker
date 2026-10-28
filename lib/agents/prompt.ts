@@ -6,7 +6,7 @@ import type { z } from "zod";
  * Specs are plain data so they can be reviewed, tested and shown on their own.
  */
 export interface AgentSpec<Out = unknown> {
-  id: "splitter" | "researcher" | "planner" | "architect";
+  id: "splitter" | "questioner" | "researcher" | "planner" | "architect";
   name: string;
   /** Which step of the user's journey this agent handles. */
   step: string;

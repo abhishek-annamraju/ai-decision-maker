@@ -25,7 +25,7 @@ export const planner: AgentSpec<PlannerOutput> = {
     "Exact work (arithmetic, money, compliance checks, record lookups) is “none” or “automation”, unless the input it reads is unstructured, such as scanned documents.",
     "A decision a person must own (approving, paying, committing to a customer, judging people) is “none”, with personChecks true.",
     "Choose “agent” only when several open-ended actions across systems need autonomy; a fixed workflow is cheaper and safer.",
-    "Respect the answers: when a wrong result is costly or serious, set personChecks true for every AI step whose output is acted on.",
+    "Respect the answers: when a wrong result is costly or serious (the accuracy answer), set personChecks true for every AI step whose output is acted on.",
     "Base each reason on the step itself and the answers, never on trends or vendor claims.",
   ],
   steps: [
@@ -36,7 +36,7 @@ export const planner: AgentSpec<PlannerOutput> = {
     "Write a summary of at most 30 words: how many steps need AI, which ones, and the main caution.",
   ],
   input:
-    '<project>The idea and its title.</project>\n<steps>JSON: [{"index": number, "name": string, "detail": string}].</steps>\n<answers>The user’s answers, one “Lever: answer” per line.</answers>\n<research>The Researcher agent’s notes, or “No research needed.”</research>',
+    '<project>The idea and its title.</project>\n<steps>JSON: [{"index": number, "name": string, "detail": string}].</steps>\n<answers>The user’s answers, one “Topic (Lever): question answer” per line.</answers>\n<research>The Researcher agent’s notes, or “No research needed.”</research>',
   output:
     'A JSON object: {"steps": [{"index": number, "level": "none" | "automation" | "ml" | "llm" | "agent", "why": string, "personChecks": boolean}], "summary": string}, one entry per step in order.',
   effort: "medium",

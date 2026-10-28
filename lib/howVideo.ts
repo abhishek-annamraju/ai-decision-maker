@@ -1,6 +1,6 @@
-import { FIXTURE_IDEA, FIXTURE_SPLIT, fixtureLevel, fixtureStack } from "@/lib/agents/fixture";
+import { FIXTURE_IDEA, FIXTURE_QUESTIONS, FIXTURE_SPLIT, fixtureLevel, fixtureStack } from "@/lib/agents/fixture";
 import { stackCost } from "@/lib/flow/cost";
-import { answerLines, monthlyRuns, type Answers } from "@/lib/flow/questions";
+import { factsFrom, volumeOf } from "@/lib/flow/questions";
 import { LEVELS, usesModel, type Level } from "@/lib/levels";
 
 /**
@@ -28,14 +28,15 @@ export const STEPS: { name: string; chosen: boolean; level: Level }[] = FIXTURE_
   level: fixtureLevel(s.name),
 }));
 
-const ANSWERS: Answers = { ...FIXTURE_SPLIT.guesses, budget: "500-2k", cloud: "aws" };
-/** The answers the questions scene fills in, as "Lever: answer". */
-export const ANSWER_LINES = answerLines(ANSWERS).filter((l) => /^(Scale|Budget|Data sensitivity|Hosting):/.test(l));
+/** The example keeps every one of Nex's picks. */
+const FACTS = factsFrom(FIXTURE_QUESTIONS.questions, FIXTURE_QUESTIONS.questions.map((q) => q.suggested));
+/** The answer cards the questions scene locks in, as "Topic: answer". */
+export const ANSWER_LINES = FACTS.filter((f) => ["scale", "budget", "data", "hosting"].includes(f.lever)).map((f) => `${f.topic}: ${f.answer}`);
 
 const chosen = STEPS.filter((s) => s.chosen);
 const stack = fixtureStack(
   chosen.flatMap((s, index) => (usesModel(s.level) ? [{ index, level: s.level }] : [])),
-  monthlyRuns(ANSWERS)
+  volumeOf(FACTS)?.amount ?? 30
 );
 /** One line per AI step: the step, the model and what it costs a month. */
 const cost = stackCost(stack);

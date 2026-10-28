@@ -31,14 +31,15 @@ async function* readEvents(res: Response): AsyncGenerator<NexEvent> {
 
 const LINES: Record<NexRequest["stage"], NexMoment> = {
   split: { emotion: "nerd", line: "Splitting your idea into sub-steps…" },
+  ask: { emotion: "listen", line: "Writing a few questions for your idea…" },
   plan: { emotion: "think", line: "Working out where AI fits, step by step…" },
   stack: { emotion: "search", line: "Picking models and hosting, and pricing them…" },
 };
 
 /**
  * Runs one stage on the server and shows it working live: rows fill in as the agent writes them
- * (sub-step names, then levels, then models), and every web search appears as it happens.
- * `rows` are the known row names for plan and stack; split discovers its rows from the stream.
+ * (sub-step names, questions, levels, models), and every web search appears as it happens.
+ * `rows` are the known row names for plan and stack; split and ask discover their rows from the stream.
  */
 export function Working({
   request,
@@ -92,22 +93,22 @@ export function Working({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const split = request.stage === "split";
-  const names = split ? items : rows;
+  const discover = request.stage === "split" || request.stage === "ask";
+  const names = discover ? items : rows;
 
   return (
     <Stage>
       <NexSays moment={LINES[request.stage]} className="mb-4" />
       <ul className="grid gap-1.5" aria-live="polite" aria-label="Progress">
         {names.map((name, i) => {
-          const label = split ? undefined : items[i];
+          const label = discover ? undefined : items[i];
           return (
             <li
               key={`${i}-${name}`}
               className="flex items-center justify-between gap-3 rounded-xl border bg-surface px-3 py-2 text-sm motion-safe:animate-[rise-in_0.35s_ease-out]"
             >
               <span className="min-w-0 truncate">{name}</span>
-              {!split &&
+              {!discover &&
                 (label ? (
                   <span className="shrink-0 motion-safe:animate-[rise-in_0.3s_ease-out]">
                     {isLevel(label) ? <LevelPill level={label} /> : <span className="text-xs font-semibold">{label}</span>}
@@ -118,7 +119,11 @@ export function Working({
             </li>
           );
         })}
-        {names.length === 0 && <li className="rounded-xl border border-dashed px-3 py-2 text-sm text-muted">Sub-steps appear here as Nex writes them.</li>}
+        {names.length === 0 && (
+          <li className="rounded-xl border border-dashed px-3 py-2 text-sm text-muted">
+            {request.stage === "ask" ? "Questions" : "Sub-steps"} appear here as Nex writes them.
+          </li>
+        )}
       </ul>
 
       {searches.length > 0 && (

@@ -48,17 +48,22 @@ for (const [tag, viewport] of [['desktop', { width: 1280, height: 860 }], ['mobi
   await shot('1-steps');
   await page.getByRole('button', { name: /Next: a few questions/ }).click();
 
-  // 3. Questions: keep Nex's guesses, pick the first option otherwise (a pick moves on by itself).
-  for (let i = 0; i < 12; i++) {
+  // 3. Questions written for the idea, with Nex's pick pre-selected; the answer cards start greyed.
+  await page.getByText('How many RFPs and security questionnaires do you answer a month?').waitFor({ timeout: 15_000 });
+  const cards = page.getByRole('complementary', { name: 'Your answers' });
+  if (!/^0 of 7$/.test(await cards.locator('h2 span').innerText())) fail('cards should start unanswered');
+  await shot('2-question');
+  for (let i = 0; i < 10; i++) {
     const next = page.getByRole('button', { name: /^(Next|Find where AI fits)/ });
     await next.waitFor();
-    if (i === 0) await shot('2-question');
-    if (await next.isDisabled()) {
-      await page.locator('fieldset label').first().click();
+    if (i === 2) {
+      // Choose something other than Nex's pick: a click confirms it and moves on by itself.
+      await page.locator('fieldset label').filter({ hasNotText: 'Nex’s pick' }).first().click();
       await page.waitForTimeout(450);
       continue;
     }
     const last = /Find where AI fits/.test(await next.innerText());
+    if (last) await shot('2b-answered');
     await next.click();
     if (last) break;
   }
@@ -78,6 +83,8 @@ for (const [tag, viewport] of [['desktop', { width: 1280, height: 860 }], ['mobi
   await page.getByText(/runs a month ×/).first().waitFor();
   await shot('4-stack');
   console.log(`${tag}: ${total.replace(/\s+/g, ' ')} · ${await page.getByText(/your budget/i).first().innerText()}`);
+
+  if (!/^7 of 7$/.test(await cards.locator('h2 span').innerText())) fail('every card should be answered');
 
   // Going back shows the plan already paid for, without asking Nex again.
   await page.getByRole('button', { name: /Where AI fits/ }).click();

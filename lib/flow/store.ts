@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { pruneAnswers, type Answers, type QuestionId } from "@/lib/flow/questions";
+import { factsFrom, type Answers, type Fact, type Question } from "@/lib/flow/questions";
 import type { PlanResult, SplitResult, StackResult } from "@/lib/flow/schema";
 
 /** A sub-step the user can keep or drop. Nex's suggestions plus any the user added. */
@@ -19,9 +19,9 @@ export type FlowStep = "steps" | "questions" | "plan" | "stack";
 export interface Session {
   title: string;
   subSteps: SubStep[];
+  /** Written for this idea once the sub-steps are picked; null until then. */
+  questions: Question[] | null;
   answers: Answers;
-  /** Answers Nex pre-selected from the idea, shown as its guess until the user changes them. */
-  guesses: Answers;
   question: number;
   plan: PlanResult | null;
   stack: StackResult | null;
@@ -35,8 +35,8 @@ export function newSession(split: SplitResult, model: string): Session {
   return {
     title: split.title,
     subSteps: split.steps.map((s) => ({ name: s.name, detail: s.detail, chosen: s.core, custom: false })),
-    answers: { ...split.guesses },
-    guesses: { ...split.guesses },
+    questions: null,
+    answers: [],
     question: 0,
     plan: null,
     stack: null,
@@ -47,14 +47,21 @@ export function newSession(split: SplitResult, model: string): Session {
 
 export const chosenSteps = (s: Session) => s.subSteps.filter((x) => x.chosen);
 
-/** Changing the steps or answers invalidates what was planned from them. */
+export const sessionFacts = (s: Session): Fact[] => (s.questions ? factsFrom(s.questions, s.answers) : []);
+
+/**
+ * Changing the steps or answers invalidates what was planned from them. The questions are about the
+ * idea as a whole, so they (and their answers) survive a change of sub-steps.
+ */
 export function withSubSteps(s: Session, subSteps: SubStep[]): Session {
   return { ...s, subSteps, plan: null, stack: null };
 }
 
-export function withAnswer(s: Session, id: QuestionId, value: string): Session {
-  if (s.answers[id] === value) return s;
-  return { ...s, answers: pruneAnswers({ ...s.answers, [id]: value }), plan: null, stack: null };
+export function withAnswer(s: Session, index: number, value: number): Session {
+  if (s.answers[index] === value) return s;
+  const answers = [...s.answers];
+  answers[index] = value;
+  return { ...s, answers, plan: null, stack: null };
 }
 
 interface FlowState {
@@ -69,6 +76,12 @@ export const useFlowStore = create<FlowState>()(
       set: (idea, session) => set((st) => ({ sessions: { ...st.sessions, [sessionKey(idea)]: session } })),
     }),
     // Per tab: a refresh keeps the plan, a new tab starts fresh. Works the same without storage.
-    { name: "ai-fit-check-flow", version: 1, storage: createJSONStorage(() => sessionStorage) }
+    {
+      name: "ai-fit-check-flow",
+      version: 2,
+      storage: createJSONStorage(() => sessionStorage),
+      // Sessions from an older shape are simply dropped: the idea plans again.
+      migrate: () => ({ sessions: {} }) as unknown as FlowState,
+    }
   )
 );

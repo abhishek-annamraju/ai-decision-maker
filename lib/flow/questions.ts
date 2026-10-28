@@ -1,175 +1,99 @@
 /**
- * Step 3: the guided questions. One per decision lever, multiple choice only, asked about the idea as a
- * whole. Nex pre-selects its guess where the idea itself gives a clue; company facts (budget, cloud,
- * team, providers) are always the user's to answer. Every question has a "Not sure" way out.
+ * Step 3: the guided questions. The Questioner agent writes them for each idea, in the idea's own terms,
+ * but every question sets one of a fixed set of decision levers, so later agents and the cost maths know
+ * what each answer means. Multiple choice only; the app adds "Not sure" to every question.
  */
 
-export const QUESTION_IDS = ["volume", "budget", "data", "residency", "mistakes", "speed", "cloud", "providers", "team"] as const;
-export type QuestionId = (typeof QUESTION_IDS)[number];
+export const LEVER_IDS = ["scale", "budget", "data", "residency", "accuracy", "speed", "hosting", "providers", "team", "other"] as const;
+export type LeverId = (typeof LEVER_IDS)[number];
 
-export interface Option {
-  id: string;
-  label: string;
-}
+export const LEVER_NAMES: Record<LeverId, string> = {
+  scale: "Scale",
+  budget: "Budget",
+  data: "Data sensitivity",
+  residency: "Data location",
+  accuracy: "Accuracy",
+  speed: "Speed",
+  hosting: "Hosting",
+  providers: "Model choice",
+  team: "Build or buy",
+  other: "Other",
+};
+
+/** Levers every question set covers; the rest are asked only when they would change the plan. */
+export const REQUIRED_LEVERS: LeverId[] = ["scale", "budget", "data", "accuracy", "speed", "hosting"];
 
 export interface Question {
-  id: QuestionId;
-  /** The decision lever this question sets. */
-  lever: string;
+  lever: LeverId;
+  /** A short label for the answer card, e.g. "Questions per RFP". */
+  topic: string;
   ask: string;
-  /** Why it matters, in one short line. */
   why: string;
-  options: Option[];
-  /** Asked only when this returns true (for example residency only for personal or regulated data). */
-  when?: (answers: Answers) => boolean;
+  /** What scale counts, e.g. "questionnaires". Empty for other levers. */
+  unit: string;
+  /**
+   * `amount` carries the number behind an option where the app needs one: a typical monthly count for
+   * scale, the top of the monthly US dollar range for budget (null when open-ended), and severity 1 to 3
+   * for accuracy. Null otherwise.
+   */
+  options: { label: string; amount: number | null }[];
+  /** The option Nex would pick for a typical company, from domain knowledge. */
+  suggested: number;
 }
 
-export type Answers = Partial<Record<QuestionId, string>>;
+/** The answer index meaning "Not sure". */
+export const NOT_SURE = -1;
+export const NOT_SURE_LABEL = "Not sure";
 
-export const NOT_SURE: Option = { id: "unsure", label: "Not sure" };
+/** One entry per question: an option index, NOT_SURE, or null while unanswered. */
+export type Answers = (number | null)[];
 
-export const QUESTIONS: Question[] = [
-  {
-    id: "volume",
-    lever: "Scale",
-    ask: "How many times a month will this run?",
-    why: "More runs means every cent per run matters.",
-    options: [
-      { id: "lt1k", label: "Under 1,000" },
-      { id: "1k-10k", label: "1,000 to 10,000" },
-      { id: "10k-100k", label: "10,000 to 100,000" },
-      { id: "gt100k", label: "Over 100,000" },
-    ],
-  },
-  {
-    id: "budget",
-    lever: "Budget",
-    ask: "What can you spend each month to run it?",
-    why: "It rules some models and hosting in or out.",
-    options: [
-      { id: "lt500", label: "Under $500" },
-      { id: "500-2k", label: "$500 to $2,000" },
-      { id: "2k-10k", label: "$2,000 to $10,000" },
-      { id: "gt10k", label: "Over $10,000" },
-    ],
-  },
-  {
-    id: "data",
-    lever: "Data sensitivity",
-    ask: "What is the most sensitive data it touches?",
-    why: "Sensitive data limits where AI can run.",
-    options: [
-      { id: "public", label: "Public information" },
-      { id: "internal", label: "Internal business data" },
-      { id: "personal", label: "Personal data about customers or staff" },
-      { id: "regulated", label: "Regulated data (government, health, finance)" },
-    ],
-  },
-  {
-    id: "residency",
-    lever: "Data location",
-    ask: "Where must that data stay?",
-    why: "Laws and contracts can decide where data is processed.",
-    options: [
-      { id: "anywhere", label: "Anywhere" },
-      { id: "region", label: "In our country or region" },
-      { id: "govcloud", label: "Government cloud only" },
-    ],
-    when: (a) => a.data === "personal" || a.data === "regulated",
-  },
-  {
-    id: "mistakes",
-    lever: "Accuracy",
-    ask: "If a result is wrong, what happens?",
-    why: "Decides how much a person stays in the loop.",
-    options: [
-      { id: "minor", label: "A small hassle, easy to fix" },
-      { id: "costly", label: "It costs money, so a person should check" },
-      { id: "serious", label: "Serious: legal, financial or safety harm" },
-    ],
-  },
-  {
-    id: "speed",
-    lever: "Speed",
-    ask: "How fast must a result come back?",
-    why: "Work that can wait can be batched for much less.",
-    options: [
-      { id: "seconds", label: "In seconds, while someone waits" },
-      { id: "minutes", label: "Within a few minutes" },
-      { id: "overnight", label: "Overnight is fine" },
-    ],
-  },
-  {
-    id: "cloud",
-    lever: "Hosting",
-    ask: "Where does your company run software today?",
-    why: "Using what you already have is faster to approve.",
-    options: [
-      { id: "aws", label: "AWS" },
-      { id: "azure", label: "Microsoft Azure" },
-      { id: "gcp", label: "Google Cloud" },
-      { id: "onprem", label: "Our own servers" },
-    ],
-  },
-  {
-    id: "providers",
-    lever: "Model choice",
-    ask: "Any rules on which AI providers you can use?",
-    why: "Contracts and policy can narrow the model list.",
-    options: [
-      { id: "any", label: "No rules" },
-      { id: "contracted", label: "Only providers we already have a contract with" },
-      { id: "open", label: "Open-source models we host ourselves" },
-    ],
-  },
-  {
-    id: "team",
-    lever: "Build or buy",
-    ask: "Who will build and run it?",
-    why: "Decides whether to buy a tool or build your own.",
-    options: [
-      { id: "buy", label: "No developers: we would buy a tool" },
-      { id: "devs", label: "A small development team" },
-      { id: "ml", label: "Developers plus data or ML specialists" },
-    ],
-  },
-];
-
-/** The questions Nex may pre-answer from the idea alone. */
-export const GUESSABLE = ["volume", "data", "mistakes", "speed"] as const satisfies readonly QuestionId[];
-
-export const questionById = (id: QuestionId) => QUESTIONS.find((q) => q.id === id)!;
-
-/** The questions that apply, given the answers so far. */
-export const visibleQuestions = (answers: Answers) => QUESTIONS.filter((q) => !q.when || q.when(answers));
-
-/** Drops answers to questions that no longer apply (for example residency after data changes to public). */
-export function pruneAnswers(answers: Answers): Answers {
-  const visible = new Set(visibleQuestions(answers).map((q) => q.id));
-  return Object.fromEntries(Object.entries(answers).filter(([id]) => visible.has(id as QuestionId))) as Answers;
+/** A settled answer, as the planner and architect receive it. */
+export interface Fact {
+  lever: LeverId;
+  topic: string;
+  question: string;
+  answer: string;
+  amount: number | null;
+  unit: string;
 }
 
-export const allAnswered = (answers: Answers) => visibleQuestions(answers).every((q) => answers[q.id]);
-
-export function answerLabel(id: QuestionId, answer: string | undefined): string {
-  if (!answer) return "";
-  if (answer === NOT_SURE.id) return NOT_SURE.label;
-  return questionById(id).options.find((o) => o.id === answer)?.label ?? "";
+export function answerText(q: Question, a: number | null | undefined): string {
+  if (a === null || a === undefined) return "";
+  if (a === NOT_SURE) return NOT_SURE_LABEL;
+  return q.options[a]?.label ?? "";
 }
 
-/** Runs a month for cost estimates: the middle of the chosen range. "Not sure" assumes 5,000. */
-export function monthlyRuns(answers: Answers): number {
-  return { lt1k: 500, "1k-10k": 5_000, "10k-100k": 50_000, gt100k: 250_000 }[answers.volume ?? ""] ?? 5_000;
+export const isAnswered = (a: number | null | undefined) => a !== null && a !== undefined;
+
+export const allAnswered = (questions: Question[], answers: Answers) => questions.every((_, i) => isAnswered(answers[i]));
+
+export const firstUnanswered = (questions: Question[], answers: Answers) => questions.findIndex((_, i) => !isAnswered(answers[i]));
+
+export function factsFrom(questions: Question[], answers: Answers): Fact[] {
+  return questions.flatMap((q, i) => {
+    const a = answers[i];
+    if (!isAnswered(a)) return [];
+    return [{ lever: q.lever, topic: q.topic, question: q.ask, answer: answerText(q, a), amount: a === NOT_SURE ? null : (q.options[a!]?.amount ?? null), unit: q.unit }];
+  });
 }
 
-/** The top of the chosen budget range, or null when there is no ceiling to compare against. */
-export function budgetCap(answers: Answers): number | null {
-  return { lt500: 500, "500-2k": 2_000, "2k-10k": 10_000 }[answers.budget ?? ""] ?? null;
+/** The facts as plain lines for an agent or the copied plan. */
+export const factLines = (facts: Fact[]) => facts.map((f) => `${f.topic} (${LEVER_NAMES[f.lever]}): ${f.question} ${f.answer}`);
+
+/** The idea's monthly volume, if the user gave one. */
+export function volumeOf(facts: Fact[]): { amount: number; unit: string } | null {
+  const f = facts.find((x) => x.lever === "scale" && x.amount !== null && x.amount > 0);
+  return f ? { amount: f.amount!, unit: f.unit || "runs" } : null;
 }
 
-/** The answers as plain lines for an agent or the copied plan: "Scale: 1,000 to 10,000". */
-export function answerLines(answers: Answers): string[] {
-  return visibleQuestions(answers)
-    .filter((q) => answers[q.id])
-    .map((q) => `${q.lever}: ${answerLabel(q.id, answers[q.id])}`);
+/** The top of the budget range in US dollars a month, or null when there is no ceiling to compare against. */
+export function budgetCapOf(facts: Fact[]): number | null {
+  const f = facts.find((x) => x.lever === "budget");
+  return f?.amount && f.amount > 0 ? f.amount : null;
 }
+
+export const budgetTextOf = (facts: Fact[]) => facts.find((x) => x.lever === "budget")?.answer ?? "";
+
+/** True when the user said a wrong result has serious consequences (severity 3). */
+export const mistakesAreSerious = (facts: Fact[]) => facts.some((f) => f.lever === "accuracy" && (f.amount ?? 0) >= 3);

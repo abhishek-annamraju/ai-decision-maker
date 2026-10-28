@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { FIXTURE_SPLIT } from "@/lib/agents/fixture";
+import { FIXTURE_QUESTIONS, FIXTURE_SPLIT } from "@/lib/agents/fixture";
 import { budgetFit, itemMonthly, stackCost, usd } from "@/lib/flow/cost";
-import { allAnswered, answerLines, budgetCap, monthlyRuns, pruneAnswers, visibleQuestions } from "@/lib/flow/questions";
+import { NOT_SURE, allAnswered, budgetCapOf, factLines, factsFrom, firstUnanswered, mistakesAreSerious, volumeOf } from "@/lib/flow/questions";
 import type { StackItem } from "@/lib/flow/schema";
 import { newSession, withAnswer, withSubSteps } from "@/lib/flow/store";
 import { planMarkdown } from "@/lib/flow/summary";
@@ -49,47 +49,54 @@ describe("cost", () => {
   });
 });
 
-describe("questions", () => {
-  it("asks about data location only for personal or regulated data", () => {
-    expect(visibleQuestions({ data: "internal" }).map((q) => q.id)).not.toContain("residency");
-    expect(visibleQuestions({ data: "personal" }).map((q) => q.id)).toContain("residency");
-    expect(pruneAnswers({ data: "public", residency: "region" })).toEqual({ data: "public" });
+describe("questions and answers", () => {
+  const qs = FIXTURE_QUESTIONS.questions;
+  const picks = qs.map((q) => q.suggested);
+
+  it("turns answers into facts the agents and the cost maths can use", () => {
+    const facts = factsFrom(qs, picks);
+    expect(volumeOf(facts)).toEqual({ amount: 30, unit: "questionnaires" });
+    expect(budgetCapOf(facts)).toBe(2_000);
+    expect(mistakesAreSerious(facts)).toBe(false);
+    expect(factLines(facts)[0]).toBe("Bids a month (Scale): How many RFPs and security questionnaires do you answer a month? 10 to 50");
   });
 
-  it("turns ranges into numbers for the cost estimate", () => {
-    expect(monthlyRuns({ volume: "10k-100k" })).toBe(50_000);
-    expect(monthlyRuns({ volume: "unsure" })).toBe(5_000);
-    expect(budgetCap({ budget: "500-2k" })).toBe(2_000);
-    expect(budgetCap({ budget: "gt10k" })).toBeNull();
+  it("treats “Not sure” and open-ended ranges as no number", () => {
+    const answers = qs.map((q) => (q.lever === "scale" ? NOT_SURE : q.lever === "budget" ? 3 : q.suggested));
+    const facts = factsFrom(qs, answers);
+    expect(volumeOf(facts)).toBeNull();
+    expect(budgetCapOf(facts)).toBeNull();
+    expect(facts.find((f) => f.lever === "scale")?.answer).toBe("Not sure");
   });
 
-  it("knows when everything is answered and says it in plain lines", () => {
-    const answers = { volume: "lt1k", budget: "unsure", data: "internal", mistakes: "minor", speed: "seconds", cloud: "aws", providers: "any" };
-    expect(allAnswered(answers)).toBe(false);
-    expect(allAnswered({ ...answers, team: "devs" })).toBe(true);
-    expect(answerLines({ cloud: "azure" })).toEqual(["Hosting: Microsoft Azure"]);
+  it("knows which question still needs an answer", () => {
+    const partial = [1, null, 1];
+    expect(allAnswered(qs, partial)).toBe(false);
+    expect(firstUnanswered(qs, partial)).toBe(1);
+    expect(allAnswered(qs, picks)).toBe(true);
+    expect(firstUnanswered(qs, picks)).toBe(-1);
   });
 });
 
 describe("session", () => {
-  const s0 = newSession({ title: FIXTURE_SPLIT.title, steps: FIXTURE_SPLIT.steps, guesses: { data: "internal" } }, "m");
+  const s0 = { ...newSession({ title: FIXTURE_SPLIT.title, steps: FIXTURE_SPLIT.steps }, "m"), questions: FIXTURE_QUESTIONS.questions, answers: [1] };
 
-  it("starts with the core sub-steps chosen and Nex's guesses filled in", () => {
+  it("starts with the core sub-steps chosen", () => {
     expect(s0.subSteps.filter((s) => s.chosen)).toHaveLength(FIXTURE_SPLIT.steps.filter((s) => s.core).length);
-    expect(s0.answers).toEqual({ data: "internal" });
   });
 
   it("clears the plan and stack when the steps or answers change", () => {
     const planned = { ...s0, plan: { steps: [], summary: "", sources: [] }, stack: { items: [], glue: { pattern: "", tools: "", why: "" }, fixedCosts: [], summary: "", sources: [] } };
     expect(withSubSteps(planned, planned.subSteps).plan).toBeNull();
-    expect(withAnswer(planned, "data", "public").stack).toBeNull();
-    // Re-choosing the same answer changes nothing.
-    expect(withAnswer(planned, "data", "internal")).toBe(planned);
+    expect(withAnswer(planned, 0, 2).stack).toBeNull();
+    // Re-choosing the same answer changes nothing, and the questions survive a change of sub-steps.
+    expect(withAnswer(planned, 0, 1)).toBe(planned);
+    expect(withSubSteps(planned, planned.subSteps).questions).toBe(FIXTURE_QUESTIONS.questions);
   });
 
   it("copies the plan as Markdown", () => {
-    const md = planMarkdown("Answer RFPs faster", { ...s0, answers: { cloud: "aws" } });
+    const md = planMarkdown("Answer RFPs faster", s0);
     expect(md).toContain(`# ${FIXTURE_SPLIT.title}`);
-    expect(md).toContain("- Hosting: AWS");
+    expect(md).toContain("- Bids a month (Scale): How many RFPs and security questionnaires do you answer a month? 10 to 50");
   });
 });

@@ -6,6 +6,7 @@ import { NexSays } from "@/components/nex/Nex";
 import { Button } from "@/components/ui/Button";
 import { Actions, Stage } from "@/components/ui/Stage";
 import { IdeaForm } from "@/components/idea/IdeaForm";
+import { AnswerCards } from "@/components/flow/AnswerCards";
 import { Questions } from "@/components/flow/Questions";
 import { Stepper } from "@/components/flow/Stepper";
 import { SubSteps } from "@/components/flow/SubSteps";
@@ -13,10 +14,21 @@ import { TechStack } from "@/components/flow/TechStack";
 import { WhereAI } from "@/components/flow/WhereAI";
 import { Working } from "@/components/flow/Working";
 import { FIXTURE_MODEL } from "@/lib/agents/fixture";
-import { allAnswered, answerLabel, budgetCap } from "@/lib/flow/questions";
-import type { NexEvent, PlanResult, SplitResult, StackResult } from "@/lib/flow/schema";
-import { chosenSteps, newSession, sessionKey, useFlowStore, withAnswer, withSubSteps, type FlowStep, type Session } from "@/lib/flow/store";
+import { budgetCapOf, budgetTextOf, firstUnanswered } from "@/lib/flow/questions";
+import type { AskResult, NexEvent, PlanResult, SplitResult, StackResult } from "@/lib/flow/schema";
+import {
+  chosenSteps,
+  newSession,
+  sessionFacts,
+  sessionKey,
+  useFlowStore,
+  withAnswer,
+  withSubSteps,
+  type FlowStep,
+  type Session,
+} from "@/lib/flow/store";
 import { planMarkdown } from "@/lib/flow/summary";
+import { usesModel } from "@/lib/levels";
 import { useHasMounted } from "@/lib/useHasMounted";
 
 type Failure = Extract<NexEvent, { type: "error" }>;
@@ -28,7 +40,8 @@ const indexOf = (at: FlowStep) => ORDER.indexOf(at) + 1;
 /**
  * One idea, five steps: idea → sub-steps → questions → where AI fits → tech stack. The session lives
  * in the tab's storage, so moving back and forth (or refreshing) never pays for the same answer twice;
- * changing sub-steps or answers clears what was planned from them.
+ * changing sub-steps or answers clears what was planned from them. From the questions on, the answer
+ * cards sit beside the step as the plan's inputs.
  */
 export function Flow({ idea }: { idea: string }) {
   const mounted = useHasMounted();
@@ -55,6 +68,7 @@ export function Flow({ idea }: { idea: string }) {
     if (current) save(idea, fn(current));
   };
   const go = (at: FlowStep) => update((s) => ({ ...s, at }));
+  const toQuestion = (question: number) => update((s) => ({ ...s, at: "questions", question }));
   const retry = () => {
     setFailure(null);
     setAttempt((a) => a + 1);
@@ -62,47 +76,59 @@ export function Flow({ idea }: { idea: string }) {
 
   const at = session?.at ?? "steps";
   const furthest = session ? Math.max(indexOf(at), session.plan ? 3 : 0, session.stack ? 4 : 0) : 0;
-  const names = session ? chosenSteps(session).map((s) => s.name) : [];
+  const steps = session ? chosenSteps(session) : [];
+  const names = steps.map((s) => s.name);
+  const stepsIn = steps.map(({ name, detail }) => ({ name, detail }));
+  const facts = session ? sessionFacts(session) : [];
 
   let body: ReactNode;
   if (!mounted) {
     body = <Stage>Loading…</Stage>;
   } else if (failure) {
-    body = <Failed idea={idea} failure={failure} onRetry={retry} onBack={session && at !== "steps" ? () => (setFailure(null), go(at === "stack" ? "plan" : "questions")) : undefined} />;
+    body = <Failed idea={idea} failure={failure} onRetry={retry} onBack={session && at !== "steps" ? () => (setFailure(null), go(ORDER[ORDER.indexOf(at) - 1])) : undefined} />;
   } else if (!session) {
     body = (
-      <Working
-        key={attempt}
-        request={{ stage: "split", idea }}
-        onDone={(e) => save(idea, newSession(e.result as SplitResult, e.model))}
-        onError={setFailure}
-      />
+      <Working key={attempt} request={{ stage: "split", idea }} onDone={(e) => save(idea, newSession(e.result as SplitResult, e.model))} onError={setFailure} />
     );
   } else if (at === "steps") {
     body = <SubSteps subSteps={session.subSteps} onChange={(next) => update((s) => withSubSteps(s, next))} onNext={() => go("questions")} />;
+  } else if (!session.questions) {
+    body = (
+      <Working
+        key={`ask-${attempt}`}
+        request={{ stage: "ask", idea, title: session.title, steps: stepsIn }}
+        onDone={(e) => update((s) => ({ ...s, questions: (e.result as AskResult).questions, answers: [], question: 0 }))}
+        onError={setFailure}
+      />
+    );
   } else if (at === "questions") {
     body = (
       <Questions
+        questions={session.questions}
         answers={session.answers}
-        guesses={session.guesses}
         index={session.question}
-        onAnswer={(id, value) => update((s) => withAnswer(s, id, value))}
+        onAnswer={(i, value) => update((s) => withAnswer(s, i, value))}
         onIndex={(question) => update((s) => ({ ...s, question: Math.max(0, question) }))}
-        onDone={() => update((s) => (allAnswered(s.answers) ? { ...s, at: "plan" } : s))}
+        onDone={() =>
+          update((s) => {
+            const gap = firstUnanswered(s.questions!, s.answers);
+            return gap === -1 ? { ...s, at: "plan" } : { ...s, question: gap };
+          })
+        }
       />
     );
   } else if (at === "plan" && !session.plan) {
     body = (
       <Working
         key={`plan-${attempt}`}
-        request={{ stage: "plan", idea, title: session.title, steps: chosenSteps(session).map(({ name, detail }) => ({ name, detail })), answers: session.answers }}
+        request={{ stage: "plan", idea, title: session.title, steps: stepsIn, facts }}
         rows={names}
         onDone={(e) => update((s) => ({ ...s, plan: e.result as PlanResult, model: e.model || s.model }))}
         onError={setFailure}
       />
     );
   } else if (at === "plan") {
-    body = <WhereAI names={names} plan={session.plan!} onStack={() => go("stack")} onChangeAnswers={() => go("questions")} />;
+    body = <WhereAI names={names} plan={session.plan!} onStack={() => go("stack")} onChangeAnswers={() => toQuestion(0)} />;
   } else if (!session.plan) {
     // Answers changed after the stack was found: plan again first.
     body = (
@@ -120,10 +146,10 @@ export function Flow({ idea }: { idea: string }) {
           stage: "stack",
           idea,
           title: session.title,
-          steps: chosenSteps(session).map(({ name, detail }, i) => ({ name, detail, level: plan.steps[i].level, personChecks: plan.steps[i].personChecks })),
-          answers: session.answers,
+          steps: stepsIn.map((s, i) => ({ ...s, level: plan.steps[i].level, personChecks: plan.steps[i].personChecks })),
+          facts,
         }}
-        rows={names.filter((_, i) => ["ml", "llm", "agent"].includes(plan.steps[i].level))}
+        rows={names.filter((_, i) => usesModel(plan.steps[i].level))}
         onDone={(e) => update((s) => ({ ...s, stack: e.result as StackResult, model: e.model || s.model }))}
         onError={setFailure}
       />
@@ -134,20 +160,26 @@ export function Flow({ idea }: { idea: string }) {
         names={names}
         levels={session.plan.steps.map((s) => s.level)}
         stack={session.stack}
-        budgetLabel={answerLabel("budget", session.answers.budget) || "not given"}
-        cap={budgetCap(session.answers)}
+        budgetLabel={budgetTextOf(facts) || "not given"}
+        cap={budgetCapOf(facts)}
         markdown={() => planMarkdown(idea, session)}
       />
     );
   }
 
+  // The answer cards: beside the step on wide screens, below it on phones.
+  const rail = mounted && !failure && session?.questions && at !== "steps" && (
+    <AnswerCards
+      questions={session.questions}
+      answers={session.answers}
+      current={at === "questions" ? Math.min(session.question, session.questions.length - 1) : undefined}
+      onPick={toQuestion}
+    />
+  );
+
   return (
-    <div className="mx-auto mt-2 grid max-w-2xl grid-cols-[minmax(0,1fr)] gap-4">
-      <Stepper
-        current={session ? indexOf(at) : 1}
-        furthest={furthest}
-        onGo={(i) => go(ORDER[i - 1])}
-      />
+    <div className="mx-auto mt-2 grid max-w-5xl grid-cols-[minmax(0,1fr)] gap-4">
+      <Stepper current={session ? indexOf(at) : 1} furthest={furthest} onGo={(i) => go(ORDER[i - 1])} />
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
         <span className="text-muted">Your idea:</span>
         <span className="min-w-0 font-semibold">{session?.title || idea}</span>
@@ -158,7 +190,14 @@ export function Flow({ idea }: { idea: string }) {
           Change idea
         </Link>
       </p>
-      {body}
+      {rail ? (
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
+          {body}
+          {rail}
+        </div>
+      ) : (
+        body
+      )}
     </div>
   );
 }

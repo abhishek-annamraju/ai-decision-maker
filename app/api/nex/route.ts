@@ -13,9 +13,9 @@ export const maxDuration = 300;
 
 // Per-visitor rate limit. In memory, so it is per server instance: a guard against accidental loops and
 // casual abuse, not a billing control. Set a spend limit on the Anthropic Console as the real cap.
-// One idea end to end is three requests (split, plan, stack).
+// One idea end to end is four requests (split, ask, plan, stack).
 const WINDOW_MS = 10 * 60_000;
-const LIMIT = 24;
+const LIMIT = 32;
 const hits = new Map<string, number[]>();
 
 function rateLimited(ip: string): boolean {

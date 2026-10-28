@@ -6,105 +6,91 @@ import { NexSays } from "@/components/nex/Nex";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
 import { Stage } from "@/components/ui/Stage";
-import { NOT_SURE, visibleQuestions, type Answers, type QuestionId } from "@/lib/flow/questions";
+import { NOT_SURE, NOT_SURE_LABEL, isAnswered, type Answers, type Question } from "@/lib/flow/questions";
 
 /**
- * Step 3: one multiple-choice question per decision lever, one at a time. Nex's guesses are
- * pre-selected and marked. A mouse or touch pick moves on by itself; keyboard users choose with the
- * arrow keys and press Next, so arrowing through options never skips a question.
+ * Step 3: the questions Nex wrote for this idea, one at a time. Nex's pick is pre-selected; Next keeps
+ * it, or the user chooses another. A mouse or touch pick moves on by itself (except on the last
+ * question, which starts the planning); keyboard users choose with the arrow keys and press Next.
  */
 export function Questions({
+  questions,
   answers,
-  guesses,
   index,
   onAnswer,
   onIndex,
   onDone,
 }: {
+  questions: Question[];
   answers: Answers;
-  guesses: Answers;
   index: number;
-  onAnswer: (id: QuestionId, value: string) => void;
-  onIndex: (i: number) => void;
+  onAnswer: (index: number, value: number) => void;
+  onIndex: (index: number) => void;
   onDone: () => void;
 }) {
-  const questions = visibleQuestions(answers);
-  const i = Math.min(index, questions.length - 1);
+  const i = Math.min(Math.max(index, 0), questions.length - 1);
   const q = questions[i];
-  const answer = answers[q.id];
+  const answer = answers[i];
+  const pending = !isAnswered(answer);
+  const selected = pending ? q.suggested : answer!;
   const last = i === questions.length - 1;
   const advance = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const next = () => (last ? onDone() : onIndex(i + 1));
-  const guessed = answer !== undefined && guesses[q.id] === answer;
+  const next = () => {
+    if (pending) onAnswer(i, q.suggested);
+    if (last) onDone();
+    else onIndex(i + 1);
+  };
 
   return (
-    <Stage>
+    <Stage className="min-w-0">
       <NexSays
         moment={
-          guessed
-            ? { emotion: "wink", line: "I guessed this one from your idea. Change it if I’m wrong." }
-            : { emotion: "listen", line: "A few quick questions about the idea as a whole." }
+          pending
+            ? { emotion: "wink", line: "My pick is marked. Keep it with Next, or choose another." }
+            : { emotion: "listen", line: "Got it. Change it any time." }
         }
         className="mb-4"
       />
 
-      {/* Progress: one segment per question, each a shortcut back to it. */}
-      <ol className="mb-4 flex gap-1" aria-label="Questions">
-        {questions.map((x, j) => (
-          <li key={x.id} className="flex-1">
-            <button
-              type="button"
-              onClick={() => onIndex(j)}
-              aria-label={`Question ${j + 1}: ${x.lever}${answers[x.id] ? " (answered)" : ""}`}
-              aria-current={j === i ? "step" : undefined}
-              className="block w-full py-2"
-            >
-              <span
-                className={clsx(
-                  "block h-1.5 rounded-full transition-colors",
-                  j === i ? "bg-accent" : answers[x.id] ? "bg-accent/40" : "bg-foreground/15"
-                )}
-              />
-            </button>
-          </li>
-        ))}
-      </ol>
-
-      <fieldset key={q.id} className="motion-safe:animate-[rise-in_0.25s_ease-out]">
+      <fieldset key={i} className="motion-safe:animate-[rise-in_0.25s_ease-out]">
         <legend className="mb-3">
           <span className="text-xs font-semibold uppercase tracking-wider text-muted">
-            {i + 1} of {questions.length} · {q.lever}
+            {i + 1} of {questions.length} · {q.topic}
           </span>
           <span className="mt-1 block font-display text-xl font-semibold leading-tight">{q.ask}</span>
           <span className="mt-1 block text-sm text-muted">{q.why}</span>
         </legend>
 
         <div className="grid gap-1.5 sm:grid-cols-2">
-          {[...q.options, NOT_SURE].map((o) => {
-            const on = answer === o.id;
+          {[...q.options.map((o, j) => ({ value: j, label: o.label })), { value: NOT_SURE, label: NOT_SURE_LABEL }].map((o) => {
+            const on = selected === o.value;
+            const pick = o.value === q.suggested;
             return (
               <label
-                key={o.id}
+                key={o.value}
                 onClick={(e) => {
-                  // A real click or tap (detail > 0) moves on; keyboard selection does not. The last
-                  // question waits for "Find where AI fits", since that starts the planning.
-                  if (e.detail === 0 || last) return;
+                  // A real click or tap (detail > 0) confirms and moves on; keyboard selection does not.
+                  if (e.detail === 0) return;
+                  if (pending && on) onAnswer(i, o.value); // confirming Nex's pick fires no change event
+                  if (last) return;
                   if (advance.current) clearTimeout(advance.current);
-                  advance.current = setTimeout(next, 280);
+                  advance.current = setTimeout(() => onIndex(i + 1), 280);
                 }}
                 className={clsx(
                   "flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 text-sm transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent",
-                  on ? "border-accent bg-accent-soft font-semibold" : "bg-surface hover:border-accent/40",
-                  o.id === NOT_SURE.id && !on && "text-muted"
+                  on && pending && "border-dashed border-accent bg-accent-soft/50",
+                  on && !pending && "border-accent bg-accent-soft font-semibold",
+                  !on && "bg-surface hover:border-accent/40",
+                  o.value === NOT_SURE && !on && "text-muted"
                 )}
               >
                 <input
                   type="radio"
-                  name={q.id}
-                  value={o.id}
+                  name={`q${i}`}
+                  value={o.value}
                   checked={on}
-                  onChange={() => onAnswer(q.id, o.id)}
+                  onChange={() => onAnswer(i, o.value)}
                   className="sr-only"
                 />
                 <span
@@ -114,7 +100,7 @@ export function Questions({
                   {on && <span className="size-2 rounded-full bg-accent" />}
                 </span>
                 <span className="min-w-0 flex-1">{o.label}</span>
-                {on && guesses[q.id] === o.id && <span className="shrink-0 text-xs font-normal text-accent">Nex’s guess</span>}
+                {pick && <span className="shrink-0 text-xs font-normal text-accent">Nex’s pick</span>}
               </label>
             );
           })}
@@ -125,7 +111,7 @@ export function Questions({
         <Button variant="secondary" onClick={() => onIndex(i - 1)} disabled={i === 0}>
           <Icon name="back" size={15} /> Back
         </Button>
-        <Button onClick={next} disabled={!answer}>
+        <Button onClick={next}>
           {last ? "Find where AI fits" : "Next"} <Icon name="arrow" size={15} />
         </Button>
       </div>

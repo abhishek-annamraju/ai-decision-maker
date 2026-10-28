@@ -40,7 +40,7 @@ export function SubSteps({
 
       <fieldset>
         <legend className="sr-only">Sub-steps to plan</legend>
-        <ul className="grid gap-1.5">
+        <ul className="grid gap-1.5 lg:grid-cols-2">
           {subSteps.map((s, i) => (
             <li key={`${i}-${s.name}`} className="flex items-center gap-2">
               <label
