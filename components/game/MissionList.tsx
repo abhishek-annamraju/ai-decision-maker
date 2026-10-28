@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { clsx } from "clsx";
 import { Pill } from "@/components/ui/Card";
 import { useResultsStore } from "@/lib/game-store";
 import { MISSIONS } from "@/lib/missions";
@@ -16,6 +17,8 @@ export function MissionList() {
   const results = useResultsStore((s) => s.results);
   // Results live in localStorage; render them only after hydration to avoid a mismatch.
   const mounted = useHasMounted();
+  // Point newcomers at one mission rather than three equal choices.
+  const startHere = mounted ? MISSIONS.find((m) => !results[m.id])?.id : MISSIONS[0].id;
 
   return (
     <ul className="grid gap-3 [grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))]">
@@ -25,8 +28,16 @@ export function MissionList() {
           <li key={m.id}>
             <Link
               href={`/mission/${m.id}`}
-              className="card-shadow flex h-full flex-col gap-1.5 rounded-2xl border bg-surface p-5 transition hover:-translate-y-0.5 hover:border-accent"
+              className={clsx(
+                "card-shadow relative flex h-full flex-col gap-1.5 rounded-2xl border bg-surface p-5 transition hover:-translate-y-0.5 hover:border-accent",
+                startHere === m.id && "ring-2 ring-accent"
+              )}
             >
+              {startHere === m.id && (
+                <span className="absolute -top-3 right-4 rounded-full bg-accent px-2.5 py-0.5 text-xs font-bold text-accent-contrast">
+                  {mounted && Object.keys(results).length ? "Up next" : "Start here"}
+                </span>
+              )}
               <span className="flex items-center justify-between gap-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-accent">Mission {i + 1}</span>
                 {result && <Pill tone={RESULT[result.level].tone}>{RESULT[result.level].label}</Pill>}

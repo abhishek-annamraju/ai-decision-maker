@@ -3,13 +3,16 @@
 import { motion, useReducedMotion } from "framer-motion";
 import type { ReactNode } from "react";
 import { clsx } from "clsx";
+import { useHasMounted } from "@/lib/useHasMounted";
 
 /** The main panel for each screen. Fades in on change; static when reduced motion is on. */
 export function Stage({ children, className }: { children: ReactNode; className?: string }) {
   const reduce = useReducedMotion();
+  // Never hidden in the server HTML: the first render is visible, later screens fade in.
+  const mounted = useHasMounted();
   return (
     <motion.div
-      initial={reduce ? false : { opacity: 0, y: 8 }}
+      initial={reduce || !mounted ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.22, ease: "easeOut" }}
       className={clsx("card-shadow rounded-2xl border bg-surface p-5 sm:p-7", className)}
@@ -42,6 +45,7 @@ export function Actions({ children }: { children: ReactNode }) {
 /** Feedback after a commit: neutral, explanatory, never punitive. */
 export function Reveal({ tone, title, children }: { tone: "good" | "ok" | "nudge"; title: string; children: ReactNode }) {
   const reduce = useReducedMotion();
+  const mounted = useHasMounted();
   const tones = {
     good: "border-success/40 bg-[var(--success-soft)]",
     ok: "border-accent/40 bg-accent-soft",
@@ -50,7 +54,7 @@ export function Reveal({ tone, title, children }: { tone: "good" | "ok" | "nudge
   return (
     <motion.div
       role="status"
-      initial={reduce ? false : { opacity: 0, y: 6 }}
+      initial={reduce || !mounted ? false : { opacity: 0, y: 6 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, ease: "easeOut" }}
       className={clsx("mt-5 grid gap-1.5 rounded-xl border p-4", tones[tone])}

@@ -3,6 +3,7 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { clsx } from "clsx";
 import type { NexEmotion, NexMoment } from "@/lib/nex";
+import { useHasMounted } from "@/lib/useHasMounted";
 
 /**
  * Nex, the guide. Idles with a float and breathe (CSS, off under reduced motion); every expression
@@ -21,6 +22,8 @@ export function Nex({
   decorative?: boolean;
 }) {
   const reduce = useReducedMotion();
+  // The first render (server + hydration) starts visible; only later expression changes pop in.
+  const mounted = useHasMounted();
   return (
     <span className={clsx("nex-float relative inline-block shrink-0 select-none", className)} style={{ width: size, height: size }}>
       <span className="nex-breathe block size-full">
@@ -32,7 +35,7 @@ export function Nex({
           width={size}
           height={size}
           draggable={false}
-          initial={reduce ? { opacity: 0 } : { opacity: 0, scale: 0.75, rotate: -4 }}
+          initial={!mounted ? false : reduce ? { opacity: 0 } : { opacity: 0, scale: 0.75, rotate: -4 }}
           animate={reduce ? { opacity: 1 } : { opacity: 1, scale: [1.12, 1], rotate: 0 }}
           transition={{ duration: reduce ? 0.15 : 0.4, ease: "easeOut" }}
           className="size-full object-contain drop-shadow-[0_10px_18px_rgba(36,52,71,0.18)]"
@@ -56,6 +59,7 @@ export function NexSays({
   glow?: boolean;
 }) {
   const reduce = useReducedMotion();
+  const mounted = useHasMounted();
   return (
     <div className={clsx("flex items-center gap-3", className)}>
       <span className="relative grid place-items-center">
@@ -70,7 +74,7 @@ export function NexSays({
       <motion.p
         key={moment.line}
         role="status"
-        initial={reduce ? { opacity: 0 } : { opacity: 0, x: -6, scale: 0.97 }}
+        initial={!mounted ? false : reduce ? { opacity: 0 } : { opacity: 0, x: -6, scale: 0.97 }}
         animate={{ opacity: 1, x: 0, scale: 1 }}
         transition={{ duration: 0.25, ease: "easeOut" }}
         className="relative max-w-md rounded-2xl rounded-bl-md border border-accent/25 bg-accent-soft px-4 py-2.5 text-sm font-medium leading-snug text-foreground"

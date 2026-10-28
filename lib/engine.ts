@@ -65,7 +65,7 @@ export function chooseTier(run: Run, stepId: string, tier: TierId): Run {
 
 export type Fit = 'ideal' | 'acceptable' | 'over' | 'under';
 
-export function fitOf(step: Step, tier: TierId): Fit {
+export function fitOf(step: Pick<Step, "ideal" | "acceptable">, tier: TierId): Fit {
   if (tier === step.ideal) return 'ideal';
   if (step.acceptable?.includes(tier)) return 'acceptable';
   return TIER_INDEX[tier] > TIER_INDEX[step.ideal] ? 'over' : 'under';

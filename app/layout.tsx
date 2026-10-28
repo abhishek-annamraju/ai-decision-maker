@@ -31,8 +31,8 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${display.variable} ${sans.variable} ${mono.variable} h-full`}>
-      <body className="flex min-h-full flex-col bg-background text-foreground antialiased">
+    <html lang="en" className={`${display.variable} ${sans.variable} ${mono.variable} h-full motion-safe:scroll-smooth`}>
+      <body className="relative flex min-h-full flex-col bg-background text-foreground antialiased">
         <header className="no-print mx-auto flex w-full max-w-6xl items-center justify-between px-4 py-4">
           <Link href="/" className="inline-flex items-center gap-2.5 font-bold tracking-tight">
             <span className="ladder-mark size-6 rounded-md" aria-hidden="true" />
