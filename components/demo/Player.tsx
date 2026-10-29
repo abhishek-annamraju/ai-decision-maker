@@ -6,6 +6,7 @@ import { clsx } from "clsx";
 import { useReducedMotion } from "framer-motion";
 import { Clock, Stream, reveal, useNow } from "@/components/demo/clock";
 import { Icon, type IconName } from "@/components/ui/Icon";
+import { reportDemo } from "@/lib/visits/client";
 import { ACT, CHIP_MS, findCue, locate, plan, startsOf, titlePlan, type Action, type Beat, type PlayerStep, type Scene } from "@/lib/demo/player";
 
 const SPEEDS = [1, 1.5, 2];
@@ -132,6 +133,13 @@ export function Player<S extends Scene>(p: PlayerProps<S>) {
     return () => window.removeEventListener("hashchange", open);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  // Tell the visit beacon where the viewer is, so /admin can show the steps watched and for how long.
+  useEffect(() => {
+    const s = p.steps[beat.step - 1];
+    reportDemo({ step: started ? beat.step : null, title: started && s ? `Step ${s.n} · ${s.title}` : "", total: p.steps.length, playing: started && running, done: started && beat.kind === "end" });
+  }, [started, running, beat.step, beat.kind, p.steps]);
+  useEffect(() => () => reportDemo(null), []);
+
   useEffect(() => {
     if (!started) return;
     const h = `#step-${beat.step}`;

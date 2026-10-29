@@ -46,6 +46,8 @@ See `.env.example`. On Vercel, add them under Project Settings → Environment V
 |---|---|---|
 | `ANTHROPIC_API_KEY` | Tell your idea | Server-only. Set a monthly spend limit on the Anthropic Console as the real cost cap. |
 | `ANTHROPIC_MODEL` | Optional | Defaults to `claude-opus-5-5`. |
+| `ADMIN_KEY` | `/admin` | The key that opens the admin page. Without it, the page stays locked. Server-only. |
+| `DATABASE_URL` | `/admin` | Postgres for visits and ideas (Vercel's Neon or Postgres integration sets `POSTGRES_URL`, which also works). Tables are created on first use. Without it they stay in server memory: fine locally, lost on restart. |
 | `AI_FIT_CHECK_FAKE_ANALYSIS` | Tests only | `1` runs the agent pipeline against a canned fixture instead of the model, labelled "Test data, not a live plan". Never set in production. |
 | `AI_FIT_CHECK_FAKE_DELAY_MS` | Tests only | Pacing of the fixture's streamed chunks (default 350). |
 
@@ -79,6 +81,19 @@ Every moment starts from the script’s state, so seeking always lands in the sa
 
 The example's data is written by hand (`lib/demo/deltek.ts`), so the demo never calls a model, but every cost on screen and in the narration is computed by the app. The player (`components/demo/Player.tsx`, `lib/demo/player.ts`) follows the AI Context Database demos; the timeline is in `lib/demo/script.ts`.
 
+## Admin: `/admin`
+
+The visitor page from the AI Context Database, opened with a key: enter `ADMIN_KEY` and the browser stays unlocked for 12 hours (an httpOnly cookie holding a signature of the key, never the key), or until **Lock**. A wrong key is slowed down; changing the key locks every browser out. The page is not indexed and isn't counted in the visits.
+
+- **Totals:** unique visitors (by IP), page views, visitors today, average time on a page, average demo watch time and ideas checked.
+- **Ideas:** how many ideas reached each of the six steps, and each idea (personal details removed) with the steps it reached, its Ask Nex messages and failed requests.
+- **Demo video:** each view of `/deltek-demo` with the time watched (and playing), how far it got and the time on each step.
+- **Sessions:** one per browser tab: the pages in order, time on site, and whether the visitor is still there.
+- **By IP address**, and **Latest visits** with each page's time in view and status (on the page now, in a background tab, went to another page, closed the tab, or no signal).
+- A period (24 hours, 7, 30 or 90 days), a filter, and a CSV download of the visitors.
+
+Every page sends a small beacon when it opens and "still here" signals while it stays open (`components/VisitBeacon.tsx`, `lib/visits/`), with no login or cookie: a random id per page view and per browser tab. Time counts only while the page is in view. The IP and rough location come from the host's headers (Vercel sets them). Everything is kept for 90 days.
+
 ## Stack
 
 Same stack as our other apps (modelled on `ai-tutor`): Next.js 16 App Router, React 19, TypeScript, Tailwind CSS 4, framer-motion, Zustand, Vitest and ESLint.
@@ -111,7 +126,7 @@ npm test
 npm run build
 ```
 
-The browser test plays the six steps at desktop and mobile widths (drops a sub-step, adds one, keeps or changes Nex's picks while the answer cards lock in, plans, chats with Nex about a card, finds the stack and checks the cost working, compliance and deployments, then generates the report and opens a blueprint step and a factor) and checks the no-key message. It then steps through every moment of `/deltek-demo` on both sizes, checking each one finds what it points at, that a scripted click really picks an answer (again after going back), and that nothing is wider than the screen. It fails on console errors and on any page wider than the screen. It needs Playwright, a fixture-mode server on port 3000 (`AI_FIT_CHECK_FAKE_ANALYSIS=1 npm start -- -p 3000`) and a keyless one on 3001 (`npm start -- -p 3001`):
+The browser test plays the six steps at desktop and mobile widths (drops a sub-step, adds one, keeps or changes Nex's picks while the answer cards lock in, plans, chats with Nex about a card, finds the stack and checks the cost working, compliance and deployments, then generates the report and opens a blueprint step and a factor) and checks the no-key message. It then steps through every moment of `/deltek-demo` on both sizes, checking each one finds what it points at, that a scripted click really picks an answer (again after going back), and that nothing is wider than the screen. Last, it checks `/admin`: locked, a wrong key refused, then open with the ideas, demo views and visitors from its own run, and locked again. It fails on console errors and on any page wider than the screen. The store's tests also run against a real Postgres when `TEST_DATABASE_URL` is set. It needs Playwright, a fixture-mode server on port 3000 (`AI_FIT_CHECK_FAKE_ANALYSIS=1 ADMIN_KEY=e2e-admin-key npm start -- -p 3000`) and a keyless one on 3001 (`npm start -- -p 3001`):
 
 ```bash
 npm run e2e
@@ -119,7 +134,8 @@ npm run e2e
 
 ## How it is built
 
-- `app/`: routes. `/` is the home page; `/idea?q=…` runs the five steps; `/api/nex` runs one stage.
+- `app/`: routes. `/` is the home page; `/idea?q=…` runs the six steps; `/api/nex` runs one stage; `/deltek-demo` is the guided demo; `/admin` and `/api/admin` the admin page; `/api/visit` and `/api/visit/ping` take the visit beacon.
+- `lib/visits/`: visit timing (shared by browser and server), the beacon client, the Postgres or in-memory store, the admin view's aggregation and the admin key. `lib/demo/`: the demo's timeline and example. `components/demo/`: the player.
 - `lib/agents/`: the seven agents, the shared prompt structure and guardrails, the stage runner, live parsing of half-written output, and a test fixture.
 - `lib/flow/`: the decision factors and how answers become facts, the factor treemap's data and squarified layout (`factors.ts`, `treemap.ts`), request and result schemas, the cost arithmetic, the per-tab session store and the Markdown export. `lib/levels.ts` defines the five levels.
 - `components/flow/`: the five steps' screens, the step cards with Ask Nex, the answer cards, the mission card, the stepper and the live "Nex is working" view. `components/home/`: the hero backdrop and the video. `components/ui/`: shared primitives (`Card`, `Pill`, `Button`, `Stage`, `Icon`). `components/nex/`: Nex.

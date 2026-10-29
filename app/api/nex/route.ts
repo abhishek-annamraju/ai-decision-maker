@@ -6,7 +6,10 @@ import { buildSystemPrompt } from "@/lib/agents/prompt";
 import { MAX_SEARCHES } from "@/lib/agents/researcher";
 import { AgentError, runStage, type Callers } from "@/lib/agents/run";
 import { getClaudeClient, hasClaudeKey, IDEA_MODEL, supportsDefaultFallbacks } from "@/lib/claude";
-import { IDEA_MAX, IDEA_MIN, NexRequestSchema, type NexEvent, type Source } from "@/lib/flow/schema";
+import { IDEA_MAX, IDEA_MIN, NexRequestSchema, type NexEvent, type NexRequest, type Source, type SplitResult } from "@/lib/flow/schema";
+import { redactPII } from "@/lib/pii";
+import { store, visitorFrom } from "@/lib/visits/store";
+import { ideaKey } from "@/lib/visits/view";
 
 // A stage runs one or two agents, and research can search the web; give the function room.
 export const maxDuration = 300;
@@ -110,6 +113,14 @@ const claudeCallers: Callers = {
   },
 };
 
+/** Notes how far an idea got, for /admin. Personal details are removed first; it never fails the request. */
+function noteIdea(request: Request, req: NexRequest, ok: boolean, code: string | null, title?: string) {
+  const idea = redactPII(req.idea).slice(0, IDEA_MAX);
+  store()
+    .addIdea({ ip: visitorFrom(request.headers).ip, key: ideaKey(idea), idea, title: (title ?? ("title" in req ? req.title : "")).slice(0, 80), stage: req.stage, ok, code })
+    .catch((e) => console.error("idea not recorded:", (e as Error).message));
+}
+
 export async function POST(request: Request) {
   let body: unknown;
   try {
@@ -150,7 +161,9 @@ export async function POST(request: Request) {
         const callers = fake ? fixtureCallers(Number(process.env.AI_FIT_CHECK_FAKE_DELAY_MS ?? 350)) : claudeCallers;
         const { result, model } = await runStage(parsed.data, callers, send);
         send({ type: "done", result, model });
+        noteIdea(request, parsed.data, true, null, parsed.data.stage === "split" ? (result as SplitResult).title : undefined);
       } catch (error) {
+        noteIdea(request, parsed.data, false, error instanceof AgentError ? error.code : "failed");
         if (error instanceof AgentError) {
           send({ type: "error", code: error.code, message: error.message });
         } else {

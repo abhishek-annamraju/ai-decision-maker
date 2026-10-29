@@ -1,6 +1,6 @@
 // Browser test for the six steps: idea → sub-steps → questions → where AI fits → tech stack → report.
 // Needs two servers:
-//   AI_FIT_CHECK_FAKE_ANALYSIS=1 npm start -- -p 3000   (fixture mode, no model call)
+//   AI_FIT_CHECK_FAKE_ANALYSIS=1 ADMIN_KEY=e2e-admin-key npm start -- -p 3000   (fixture mode, no model call)
 //   npm start -- -p 3001                                 (no API key)
 // Usage: node e2e/flow.mjs [fixtureUrl] [noKeyUrl] [screenshotDir]
 import { createRequire } from 'node:module';
@@ -10,6 +10,9 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const fixture = process.argv[2] ?? 'http://localhost:3000';
 const noKey = process.argv[3] ?? 'http://localhost:3001';
 const shots = process.argv[4];
+// The fixture server must run with this ADMIN_KEY for the admin checks.
+const adminKey = process.env.ADMIN_KEY || 'e2e-admin-key';
+const shotOf = (page, name) => shots && page.screenshot({ path: `${shots}/${name}.png`, fullPage: true });
 const errors = [];
 const fail = (msg) => {
   console.error('FAIL:', msg);
@@ -196,6 +199,35 @@ for (const [tag, viewport] of [['desktop', { width: 1366, height: 820 }], ['mobi
   await page.close();
 }
 
+// The admin page: locked without the key; with it, the visits, the demo views and the ideas from this run.
+{
+  const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
+  watch(page);
+  await page.goto(`${fixture}/admin`);
+  const field = page.getByLabel('Enter the admin key');
+  await field.waitFor({ timeout: 10_000 });
+  await field.fill('not the key');
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await page.getByText('Wrong key.').waitFor({ timeout: 5_000 });
+  await field.fill(adminKey);
+  await page.getByRole('button', { name: 'Unlock' }).click();
+  await page.getByRole('heading', { name: /^Ideas/ }).waitFor({ timeout: 10_000 });
+  const ideas = page.getByRole('list', { name: 'Ideas', exact: true });
+  if (!(await ideas.getByText('Answer RFP and security questionnaires faster').first().isVisible())) fail('admin should list the idea from this run');
+  if (!(await ideas.getByText('Report').first().isVisible())) fail('the idea should have reached the report');
+  await page.getByRole('heading', { name: /^Demo video/ }).waitFor();
+  if (!(await page.getByRole('list', { name: 'Demo views' }).getByText('AI in project management').first().isVisible())) fail('admin should list the demo views');
+  if (!(await page.getByRole('table', { name: 'Visitors by IP' }).isVisible())) fail('admin should list visitors by IP');
+  await shotOf(page, 'admin');
+  // Reloading keeps it open (the cookie); Lock closes it again.
+  await page.reload();
+  await page.getByRole('heading', { name: /^Ideas/ }).waitFor({ timeout: 10_000 });
+  await page.getByRole('button', { name: 'Lock' }).click();
+  await field.waitFor();
+  console.log('admin: locked without the key, opens with it, lists ideas, demo views and visitors');
+  await page.close();
+}
+
 const phone = await browser.newPage({ viewport: { width: 390, height: 844 } });
 watch(phone);
 await phone.goto(`${noKey}/idea?q=${encodeURIComponent('Answer RFP and security questionnaires faster')}`);
@@ -203,7 +235,7 @@ await phone.getByText(/live planning isn’t switched on/).waitFor({ timeout: 10
 console.log('no key → friendly message');
 
 await browser.close();
-// The no-key 503 is expected; the browser logs it as a failed resource.
-const real = errors.filter((e) => !/503/.test(e));
+// The no-key 503 and the admin check's deliberate wrong key (401) are expected; the browser logs them as failed resources.
+const real = errors.filter((e) => !/503|401/.test(e));
 if (real.length) fail(real.join('\n'));
 console.log('OK');

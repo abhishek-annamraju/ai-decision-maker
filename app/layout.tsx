@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Fraunces, IBM_Plex_Mono, Inter } from "next/font/google";
 import Link from "next/link";
+import { VisitBeacon } from "@/components/VisitBeacon";
 import "./globals.css";
 
 // Same type pairing as ai-idea-validator: an editorial serif for headings, Inter for reading, Plex Mono for figures.
@@ -40,6 +41,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           </Link>
         </header>
         <main className="mx-auto w-full max-w-[100rem] flex-1 px-4 pb-12 sm:px-6 lg:px-8">{children}</main>
+        <VisitBeacon />
       </body>
     </html>
   );
