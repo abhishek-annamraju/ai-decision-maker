@@ -12,9 +12,10 @@ export const CHAT_MESSAGE_MAX = 600;
 export const CHAT_TURNS_MAX = 12;
 export const CHAT_CONTEXT_MAX = 2400;
 
-/** Step 2's result: the sub-steps Nex suggests. */
+/** Step 2's result: the sub-steps Nex suggests, and a short read of what the idea is about. */
 export interface SplitResult {
   title: string;
+  about: string;
   steps: { name: string; detail: string; core: boolean; icon: StepIcon }[];
 }
 
@@ -23,9 +24,19 @@ export interface AskResult {
   questions: Question[];
 }
 
-/** An "Ask Nex" reply. */
+/** A change Nex proposes in an Ask Nex chat, applied only when the user accepts it. */
+export interface ChatChange {
+  summary: string;
+  /** On the plan: a different level for this step. */
+  level: Level | null;
+  /** On the tech stack: a different tool or model for this step. */
+  tool: StackOption | null;
+}
+
+/** An "Ask Nex" reply, with an optional change to the card. */
 export interface ChatResult {
   reply: string;
+  change: ChatChange | null;
 }
 
 export interface Source {
@@ -33,16 +44,33 @@ export interface Source {
   url: string;
 }
 
+/** Another level that would also work for a step, with what it trades. */
+export interface LevelOption {
+  level: Level;
+  tradeoff: string;
+}
+
 /** Step 4's result, one entry per chosen sub-step in the same order. */
 export interface PlanResult {
-  steps: { level: Level; why: string; personChecks: boolean; tag: string; example: string; icon: StepIcon }[];
+  steps: {
+    /** Nex's recommended level. */
+    level: Level;
+    why: string;
+    personChecks: boolean;
+    tag: string;
+    example: string;
+    icon: StepIcon;
+    /** Up to two other levels that would also work. */
+    alternatives: LevelOption[];
+  }[];
   summary: string;
+  /** What the user's answers add up to, in a sentence. */
+  answersSummary: string;
   sources: Source[];
 }
 
-export interface StackItem {
-  /** Index of the sub-step this covers. */
-  index: number;
+/** One way to build a step: a tool, service or model, where it runs, and its cost inputs. */
+export interface StackOption {
   model: string;
   kind: string;
   when: string;
@@ -55,6 +83,14 @@ export interface StackItem {
   usdPerMillionOutput: number;
   usdPerRunOther: number;
   priceNote: string;
+}
+
+/** A step's top options (up to three), with the one Nex recommends. */
+export interface StackItem {
+  /** Index of the sub-step this covers. */
+  index: number;
+  options: StackOption[];
+  recommended: number;
 }
 
 /** Step 5's result. Costs are inputs; the app computes the totals (lib/flow/cost.ts). */
@@ -97,6 +133,8 @@ export const NexRequestSchema = z.discriminatedUnion("stage", [
     stage: z.literal("chat"),
     idea,
     title,
+    /** Which step the card is on: the plan can change a level, the stack a tool. */
+    mode: z.enum(["plan", "stack"]),
     /** The card being discussed, written by the page from the plan. */
     context: z.string().trim().min(1).max(CHAT_CONTEXT_MAX),
     messages: z

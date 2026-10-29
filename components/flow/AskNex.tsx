@@ -7,6 +7,7 @@ import { Icon } from "@/components/ui/Icon";
 import { CHAT_MESSAGE_MAX, CHAT_TURNS_MAX } from "@/lib/flow/schema";
 import { askNex } from "@/lib/flow/stream";
 import type { ChatMessage } from "@/lib/agents/run";
+import type { ChatChange } from "@/lib/flow/schema";
 
 /** The "Ask Nex" toggle on a card. */
 export function AskNexButton({ open, onClick, controls }: { open: boolean; onClick: () => void; controls: string }) {
@@ -27,27 +28,34 @@ export function AskNexButton({ open, onClick, controls }: { open: boolean; onCli
   );
 }
 
+type Turn = ChatMessage & { change?: ChatChange | null; applied?: boolean };
+
 /**
  * A short chat with Nex about one card. Stays mounted while hidden, so closing and reopening keeps the
- * conversation. Replies stream in; Nex cannot change the plan, only explain it.
+ * conversation. Replies stream in. When Nex proposes a change (another level on the plan, another tool
+ * on the stack) it appears under the reply, and only the user's Apply changes the card.
  */
 export function AskNexPanel({
   id,
   open,
   idea,
   title,
+  mode,
   context,
   starters,
+  onApply,
 }: {
   id: string;
   open: boolean;
   idea: string;
   title: string;
+  mode: "plan" | "stack";
   /** The card, in words, sent with every question. */
   context: string;
   starters: string[];
+  onApply: (change: ChatChange) => void;
 }) {
-  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [messages, setMessages] = useState<Turn[]>([]);
   const [streaming, setStreaming] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -61,19 +69,19 @@ export function AskNexPanel({
   const send = (text: string) => {
     const content = text.trim().slice(0, CHAT_MESSAGE_MAX);
     if (!content || busy) return;
-    const next = [...messages, { role: "user" as const, content }];
+    const next: Turn[] = [...messages, { role: "user", content }];
     setMessages(next);
     setDraft("");
     setError(null);
     setStreaming("");
     // Keep the request short: the latest turns, starting with a user turn.
-    let recent = next.slice(-CHAT_TURNS_MAX);
+    let recent = next.slice(-CHAT_TURNS_MAX).map(({ role, content }) => ({ role, content }));
     if (recent[0].role === "assistant") recent = recent.slice(1);
-    askNex({ stage: "chat", idea, title, context, messages: recent }, (event) => {
+    askNex({ stage: "chat", idea, title, mode, context, messages: recent }, (event) => {
       if (event.type === "delta") setStreaming((s) => (s ?? "") + event.text);
       else if (event.type === "done" && "reply" in event.result) {
-        const reply = event.result.reply;
-        setMessages((m) => [...m, { role: "assistant", content: reply }]);
+        const { reply, change } = event.result;
+        setMessages((m) => [...m, { role: "assistant", content: reply, change }]);
         setStreaming(null);
       } else if (event.type === "error") {
         setError(event.message);
@@ -97,6 +105,28 @@ export function AskNexPanel({
             <span className={clsx("max-w-[85%] rounded-2xl px-3 py-2", m.role === "user" ? "rounded-tr-md bg-accent text-accent-contrast" : "rounded-tl-md bg-accent-soft")}>
               <span className="sr-only">{m.role === "user" ? "You: " : "Nex: "}</span>
               {m.content}
+              {m.change && (
+                <span className="mt-2 flex flex-wrap items-center gap-2 rounded-xl border border-accent/40 bg-surface px-2.5 py-2">
+                  <Icon name="edit" size={14} className="shrink-0 text-accent" />
+                  <span className="min-w-0 flex-1 font-semibold">{m.change.summary}</span>
+                  {m.applied ? (
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-success">
+                      <Icon name="check" size={12} strokeWidth={3} /> Applied
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onApply(m.change!);
+                        setMessages((all) => all.map((x, j) => (j === i ? { ...x, applied: true } : x)));
+                      }}
+                      className="rounded-full bg-accent px-3 py-1 text-xs font-semibold text-accent-contrast transition hover:bg-accent/90"
+                    >
+                      Apply change
+                    </button>
+                  )}
+                </span>
+              )}
             </span>
           </li>
         ))}

@@ -8,7 +8,7 @@ import { AnswerCards } from "@/components/flow/AnswerCards";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { budgetFit, stackCost, usd } from "@/lib/flow/cost";
 import { budgetCapOf, budgetTextOf, isAnswered } from "@/lib/flow/questions";
-import { chosenSteps, sessionFacts, type Session } from "@/lib/flow/store";
+import { chosenSteps, levelOf, sessionFacts, type Session } from "@/lib/flow/store";
 import { LEVEL_IDS, LEVELS, usesModel } from "@/lib/levels";
 import type { NexEmotion } from "@/lib/nex";
 import { LEVEL_CLASSES } from "@/lib/theme";
@@ -49,8 +49,9 @@ function Part({
 }
 
 /**
- * The running summary beside every step: what the idea is, and how the plan has evolved so far (the
- * sub-steps kept, the answers, where AI fits, the stack and its cost). Each part fills in as its step
+ * The running summary beside every step: what the idea is about and how the plan has evolved so far,
+ * in the agents' own words (Nex's read of the idea, what the answers add up to, the plan's and the
+ * stack's summaries) next to the facts (the sub-steps kept, the levels, the cost). Each part fills in as its step
  * is done, and is a shortcut back to it. On phones it folds away under the title.
  */
 export function Mission({
@@ -73,8 +74,10 @@ export function Mission({
   const facts = sessionFacts(session);
   const answered = session.answers.filter(isAnswered).length;
   const plan = session.plan;
-  const ai = plan ? plan.steps.filter((s) => usesModel(s.level)).length : 0;
-  const cost = session.stack ? stackCost(session.stack) : null;
+  const levels = plan ? plan.steps.map((_, i) => levelOf(session, i)) : [];
+  const picked = Object.keys(session.levelPicks).length;
+  const ai = levels.filter(usesModel).length;
+  const cost = session.stack ? stackCost(session.stack, session.toolPicks) : null;
   const fit = cost ? budgetFit(cost.total, budgetCapOf(facts)) : null;
 
   const parts = (
@@ -97,7 +100,8 @@ export function Mission({
         reached={!!session.questions}
         onOpen={session.questions && session.at !== "questions" ? () => onQuestion(0) : undefined}
       >
-        {/* The full list only while answering; later steps keep just the count. */}
+        {/* The full list while answering; after planning, Nex's one-line read of what they add up to. */}
+        {plan?.answersSummary && session.at !== "questions" && <p className="text-xs">{plan.answersSummary}</p>}
         {session.questions && session.at === "questions" && (
           <AnswerCards
             questions={session.questions}
@@ -108,38 +112,41 @@ export function Mission({
         )}
       </Part>
 
-      <Part icon="idea" title="Where AI fits" reached={!!plan} onOpen={plan ? () => onStep("plan") : undefined}>
+      <Part icon="idea" title="Where AI fits" status={plan ? `${ai} of ${levels.length} need a model` : undefined} reached={!!plan} onOpen={plan ? () => onStep("plan") : undefined}>
         {plan && (
           <>
             <div className="flex h-2 gap-0.5" aria-hidden="true">
               {LEVEL_IDS.map((id) => {
-                const n = plan.steps.filter((s) => s.level === id).length;
+                const n = levels.filter((l) => l === id).length;
                 return n ? <span key={id} className={clsx("h-full rounded-full", LEVEL_CLASSES[id].solid)} style={{ flexGrow: n }} /> : null;
               })}
             </div>
-            <p className="mt-1.5 text-xs">
-              <span className="font-semibold">
-                {ai} of {plan.steps.length} steps need a model.
-              </span>{" "}
-              {LEVEL_IDS.flatMap((id) => {
-                const n = plan.steps.filter((s) => s.level === id).length;
-                return n ? [`${n} ${LEVELS[id].name}`] : [];
-              }).join(", ")}
-            </p>
+            <p className="mt-1.5 text-xs">{plan.summary}</p>
+            {picked > 0 && (
+              <p className="mt-1 text-xs font-semibold text-accent">
+                {picked} changed by you ({LEVEL_IDS.flatMap((id) => {
+                  const n = levels.filter((l) => l === id).length;
+                  return n ? [`${n} ${LEVELS[id].name}`] : [];
+                }).join(", ")})
+              </p>
+            )}
           </>
         )}
       </Part>
 
       <Part icon="chip" title="Tech stack" reached={!!cost} onOpen={cost ? () => onStep("stack") : undefined}>
         {cost && (
-          <p className="text-xs">
-            <span className="font-mono text-sm font-semibold">{usd(cost.total)}</span> a month
-            {fit && (
-              <span className={clsx("ml-1 font-semibold", fit.fits ? "text-success" : "text-danger")}>
-                · {fit.fits ? "fits" : "over"} the budget ({budgetTextOf(facts)})
-              </span>
-            )}
-          </p>
+          <>
+            <p className="text-xs">
+              <span className="font-mono text-sm font-semibold">{usd(cost.total)}</span> a month
+              {fit && (
+                <span className={clsx("ml-1 font-semibold", fit.fits ? "text-success" : "text-danger")}>
+                  · {fit.fits ? "fits" : "over"} the budget ({budgetTextOf(facts)})
+                </span>
+              )}
+            </p>
+            <p className="mt-1 text-xs">{session.stack!.summary}</p>
+          </>
         )}
       </Part>
     </div>
@@ -152,7 +159,10 @@ export function Mission({
         <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold uppercase tracking-wider text-muted">Your mission</p>
           <p className="mt-1 text-balance font-display text-lg font-semibold leading-tight">{session.title}</p>
-          <p className="mt-1 text-xs text-muted">{idea}</p>
+          {session.about && <p className="mt-1.5 text-sm text-foreground/85">{session.about}</p>}
+          <p className="mt-1 text-xs text-muted">
+            <span className="sr-only">Your words: </span>“{idea}”
+          </p>
           <p className="mt-2 flex flex-wrap items-center gap-2 text-xs">
             {fixture && <span className="rounded-full bg-[var(--warning-soft)] px-2 py-0.5 font-semibold text-warning">Test data, not a live plan</span>}
             <Link href="/" className="text-muted underline underline-offset-2 hover:text-foreground">

@@ -4,7 +4,8 @@ import { IdeaForm } from "@/components/idea/IdeaForm";
 
 export default function Home() {
   return (
-    <>
+    // The home page keeps a narrower column than the planning pages, which use the full width.
+    <div className="mx-auto max-w-7xl">
       <HeroBackdrop />
 
       {/* Headline, the idea box and the how-it-works video all fit in the first screen. */}
@@ -29,6 +30,6 @@ export default function Home() {
         Costs are estimates from list prices, for comparing options, not vendor quotes. Nex is borrowed from our
         Entrepreneurial Investigator app.
       </p>
-    </>
+    </div>
   );
 }

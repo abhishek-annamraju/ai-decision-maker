@@ -22,8 +22,12 @@ import {
   sessionFacts,
   sessionKey,
   useFlowStore,
+  levelOf,
   withAnswer,
+  withLevel,
+  withNewTool,
   withSubSteps,
+  withToolPick,
   type FlowStep,
   type Session,
 } from "@/lib/flow/store";
@@ -79,6 +83,7 @@ export function Flow({ idea }: { idea: string }) {
   const names = steps.map((s) => s.name);
   const stepsIn = steps.map(({ name, detail }) => ({ name, detail }));
   const facts = session ? sessionFacts(session) : [];
+  const levels = session?.plan ? steps.map((_, i) => levelOf(session, i)) : [];
 
   let body: ReactNode;
   if (!mounted) {
@@ -133,7 +138,10 @@ export function Flow({ idea }: { idea: string }) {
         title={session.title}
         steps={stepsIn}
         plan={session.plan!}
+        levels={levels}
+        changes={session.changes}
         facts={facts}
+        onLevel={(i, level, note) => update((s) => withLevel(s, i, level, note))}
         onStack={() => go("stack")}
         onChangeAnswers={() => toQuestion(0)}
       />
@@ -155,7 +163,7 @@ export function Flow({ idea }: { idea: string }) {
           stage: "stack",
           idea,
           title: session.title,
-          steps: stepsIn.map((s, i) => ({ ...s, level: plan.steps[i].level, personChecks: plan.steps[i].personChecks })),
+          steps: stepsIn.map((s, i) => ({ ...s, level: levels[i], personChecks: plan.steps[i].personChecks })),
           facts,
         }}
         rows={names}
@@ -170,8 +178,13 @@ export function Flow({ idea }: { idea: string }) {
         title={session.title}
         steps={stepsIn}
         plan={session.plan}
+        levels={levels}
         stack={session.stack}
+        picks={session.toolPicks}
+        changes={session.changes}
         facts={facts}
+        onPick={(i, option) => update((s) => withToolPick(s, i, option))}
+        onNewTool={(i, option, note) => update((s) => withNewTool(s, i, option, note))}
         budgetLabel={budgetTextOf(facts) || "not given"}
         cap={budgetCapOf(facts)}
         markdown={() => planMarkdown(idea, session)}
@@ -183,7 +196,7 @@ export function Flow({ idea }: { idea: string }) {
   const emotion = at === "stack" ? "star" : at === "plan" ? "idea" : at === "questions" ? "listen" : "nerd";
 
   return (
-    <div className="mx-auto mt-1 grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-4">
+    <div className="mx-auto mt-1 grid w-full grid-cols-[minmax(0,1fr)] gap-4">
       <Stepper current={session ? indexOf(at) : 1} furthest={furthest} onGo={(i) => go(ORDER[i - 1])} />
       {mounted && session ? (
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-6">

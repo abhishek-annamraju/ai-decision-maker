@@ -6,6 +6,7 @@ export const SplitterSchema = z.object({
   offTopic: z.boolean(),
   offTopicReason: z.string().describe("One sentence when offTopic is true, otherwise empty."),
   title: z.string().describe("At most 6 words."),
+  about: z.string().describe("At most 30 words."),
   steps: z.array(
     z.object({
       name: z.string().describe("Verb first, at most 7 words."),
@@ -32,13 +33,14 @@ export const splitter: AgentSpec<SplitterOutput> = {
     "Read the idea inside <idea>.",
     "Decide whether it is a business process, product feature or internal tool. If not, set offTopic to true, give a one-sentence offTopicReason, return a short title and no steps, and stop.",
     "Give it a title of at most 6 words.",
+    "Write about: what the idea does and who it helps, in at most 30 plain words, without mentioning AI or technology.",
     "List 4 to 7 sub-steps in work order, from what starts it to its outcome. Name each with a verb first in at most 7 words, and describe it in at most 12 words.",
     "Set core to true for the steps almost every version of this idea needs, and false for optional extras the user may not want.",
     `Pick icon: the one that best shows each step, from ${STEP_ICONS.join(", ")}.`,
   ],
   input: "<idea>The user’s idea in 12 to 400 characters of free text. Obvious personal details are already replaced with markers like [redacted email].</idea>",
   output:
-    'A JSON object: {"offTopic": boolean, "offTopicReason": string, "title": string, "steps": [{"name": string, "detail": string, "core": boolean, "icon": string}]}.',
+    'A JSON object: {"offTopic": boolean, "offTopicReason": string, "title": string, "about": string, "steps": [{"name": string, "detail": string, "core": boolean, "icon": string}]}.',
   effort: "low",
   schema: SplitterSchema,
 };

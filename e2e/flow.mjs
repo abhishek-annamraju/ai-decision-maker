@@ -75,33 +75,43 @@ for (const [tag, viewport] of [['desktop', { width: 1280, height: 860 }], ['mobi
     if (last) break;
   }
 
-  // 4. Where AI fits, with a quick chat with Nex about one card.
+  // 4. Where AI fits: a grid of cards. Open one, chat with Nex, and apply the change Nex proposes.
   const toStack = page.getByRole('button', { name: /find me the tech stack/i });
   await toStack.waitFor({ timeout: 15_000 });
-  if (!(await page.getByRole('heading', { name: /Summarise the buyer’s requirements/ }).isVisible())) fail('user-added step missing from the plan');
+  const card = (name) => page.getByRole('button', { name: new RegExp(name) }).filter({ hasText: /Details|Close/ });
+  if (!(await card('Summarise the buyer’s requirements').isVisible())) fail('user-added step missing from the plan');
   if (await page.getByText('Receive the questionnaire').count()) fail('unticked step should not be planned');
   if (await page.getByRole('button', { name: /^Bids a month:/ }).count()) fail('the answer list should not show on the plan');
   await shot('3-plan');
+  await card('Draft an answer per question').click();
+  await page.locator('text=Nex recommends >> visible=true').first().waitFor();
   await page.getByRole('button', { name: 'Ask Nex' }).first().click();
   await page.getByRole('button', { name: 'Why this level?' }).first().click();
   await page.getByText(/Test reply 1, not a live answer/).waitFor({ timeout: 10_000 });
-  await page.getByRole('textbox', { name: 'Ask Nex about this card' }).first().fill('Could a person do it instead?');
+  await page.getByRole('textbox', { name: 'Ask Nex about this card' }).first().fill('Switch it to something else');
   await page.getByRole('button', { name: 'Send' }).first().click();
-  await page.getByText(/Test reply 2, not a live answer/).waitFor({ timeout: 10_000 });
+  await page.getByRole('button', { name: 'Apply change' }).waitFor({ timeout: 10_000 });
   await shot('3b-chat');
+  await page.getByRole('button', { name: 'Apply change' }).click();
+  await page.getByText(/Changed: Let a person do this step/).waitFor();
+  // Going back to Nex's pick through the options is one click too.
+  await page.locator('label:visible', { hasText: 'Nex recommends' }).first().click();
+  if (await page.getByText(/Changed: Let a person do this step/).count()) fail('picking Nex’s level again should undo the change');
   await toStack.click();
 
-  // 5. Tech stack
+  // 5. Tech stack: a grid of cards; open one and switch to another of its top options.
   await page.getByText('Estimated running cost').waitFor({ timeout: 15_000 });
-  const total = await page.locator('#cost-title + p').innerText();
-  if (!/\$\d/.test(total)) fail(`no total: ${total}`);
-  const how = page.locator('details').filter({ hasText: 'runs a month ×' }).first();
-  await how.locator('summary').click();
-  await how.getByText(/runs a month ×/).waitFor();
+  const total = () => page.locator('#cost-title + p').innerText();
+  const before = await total();
+  if (!/\$\d/.test(before)) fail(`no total: ${before}`);
+  if (!(await page.getByText('Review checklist in the bid tool · Your existing bid tool').isVisible())) fail('the non-AI step should have a tool too');
   await shot('4-stack');
-  if (!(await page.getByText('Why Review checklist in the bid tool?').isVisible())) fail('the non-AI step should have a tool too');
-  await shot('4-stack');
-  console.log(`${tag}: ${total.replace(/\s+/g, ' ')} · ${await page.getByText(/your budget/i).first().innerText()}`);
+  await card('Draft an answer per question').click();
+  await page.locator('text=/runs a month ×/ >> visible=true').first().waitFor();
+  await page.locator('label:visible', { hasText: 'GPT-5 mini' }).first().click();
+  await page.waitForFunction((b) => document.querySelector('#cost-title + p')?.textContent !== b, before);
+  await shot('4b-stack-open');
+  console.log(`${tag}: ${before.replace(/\s+/g, ' ')} → ${(await total()).replace(/\s+/g, ' ')} with GPT-5 mini · ${await page.getByText(/your budget/i).first().innerText()}`);
 
   // Going back shows the plan already paid for, without asking Nex again.
   await page.getByRole('button', { name: /Where AI fits/ }).first().click();

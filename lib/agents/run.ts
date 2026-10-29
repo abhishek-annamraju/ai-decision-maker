@@ -1,5 +1,5 @@
 import { architect, architectMessage, type PlannedStep } from "@/lib/agents/architect";
-import { stringsFor } from "@/lib/agents/partial";
+import { partialString, stringsFor } from "@/lib/agents/partial";
 import { guide, guideOpening } from "@/lib/agents/guide";
 import { planner, plannerMessage } from "@/lib/agents/planner";
 import type { AgentSpec } from "@/lib/agents/prompt";
@@ -16,14 +16,17 @@ export const AGENTS = [splitter, questioner, researcher, planner, architect, gui
 
 /**
  * The model calls are injected, so tests and the fixture mode drive exactly the same orchestration as
- * the live model. `structured` returns output parsed against the agent's schema (null if unusable) and
- * streams text snapshots; `research` returns plain notes plus the pages its web searches found; `chat`
- * continues a conversation in plain text, streaming each new piece.
+ * the live model. `structured` takes one user message (or a conversation), returns output parsed against
+ * the agent's schema (null if unusable) and streams text snapshots; `research` returns plain notes plus
+ * the pages its web searches found.
  */
 export interface Callers {
-  structured: <T>(spec: AgentSpec<T>, user: string, onText?: (snapshot: string) => void) => Promise<{ output: T | null; model: string }>;
+  structured: <T>(
+    spec: AgentSpec<T>,
+    user: string | ChatMessage[],
+    onText?: (snapshot: string) => void
+  ) => Promise<{ output: T | null; model: string }>;
   research: (spec: AgentSpec<string>, user: string, onSearch: (query: string) => void) => Promise<{ notes: string; sources: Source[] }>;
-  chat: (spec: AgentSpec<string>, messages: ChatMessage[], onDelta: (text: string) => void) => Promise<{ text: string; model: string }>;
 }
 
 export interface ChatMessage {
@@ -66,7 +69,35 @@ function liveItems(key: string, emit: (e: NexEvent) => void, max: number) {
   };
 }
 
-async function structured<T>(callers: Callers, spec: AgentSpec<T>, user: string, onText?: (s: string) => void) {
+/**
+ * Emits the first `key` value inside each item of a list as the agent writes it (for example the first
+ * option's model of each step), splitting the partial JSON at every `"index":`.
+ */
+function liveFirstOf(key: string, emit: (e: NexEvent) => void, max: number) {
+  let shown = 0;
+  return (snapshot: string) => {
+    const parts = snapshot.split(/"index"\s*:/).slice(1);
+    for (; shown < Math.min(parts.length, max); shown++) {
+      const [first] = stringsFor(key, parts[shown]);
+      if (first === undefined) return;
+      emit({ type: "item", index: shown, label: first });
+    }
+  };
+}
+
+/** Streams the growing `reply` of a half-written JSON answer as deltas. */
+function liveReply(emit: (e: NexEvent) => void) {
+  let sent = "";
+  return (snapshot: string) => {
+    const text = partialString("reply", snapshot);
+    if (text.length > sent.length && text.startsWith(sent)) {
+      emit({ type: "delta", text: text.slice(sent.length) });
+      sent = text;
+    }
+  };
+}
+
+async function structured<T>(callers: Callers, spec: AgentSpec<T>, user: string | ChatMessage[], onText?: (s: string) => void) {
   const { output, model } = await callers.structured(spec, user, onText);
   if (!output) throw new AgentError("failed", `The ${spec.name.toLowerCase()} didn’t return a usable answer. Please try again.`);
   return { output, model };
@@ -105,7 +136,7 @@ export async function runStage(
     const { output, model } = await structured(callers, splitter, splitterMessage(idea), liveItems("name", emit, MAX_STEPS));
     if (output.offTopic) throw new AgentError("off_topic", output.offTopicReason || "That doesn’t read like a business process or tool idea.");
     if (output.steps.length === 0) throw new AgentError("failed", "Nex found no sub-steps. Try describing the work in a little more detail.");
-    return { result: scrub({ title: output.title, steps: output.steps.slice(0, MAX_STEPS) }), model };
+    return { result: scrub({ title: output.title, about: output.about, steps: output.steps.slice(0, MAX_STEPS) }), model };
   }
 
   const project = projectText(idea, req.title);
@@ -116,8 +147,15 @@ export async function runStage(
       role: m.role,
       content: i === 0 ? guideOpening(`${project}\n\n${redactPII(req.context)}`, redactPII(m.content)) : redactPII(m.content),
     }));
-    const { text, model } = await callers.chat(guide, messages, (delta) => emit({ type: "delta", text: delta }));
-    return { result: { reply: redactPII(text.trim()) }, model };
+    const { output, model } = await structured(callers, guide, messages, liveReply(emit));
+    // A change must fit the card it is on: a level on the plan, a complete tool on the stack.
+    const change = output.change && (req.mode === "plan" ? output.change.level : output.change.tool) ? output.change : null;
+    const clean = change && {
+      summary: change.summary,
+      level: req.mode === "plan" ? change.level : null,
+      tool: req.mode === "stack" ? change.tool : null,
+    };
+    return { result: scrub({ reply: output.reply.trim(), change: clean }), model };
   }
 
   const steps = req.steps.map((s) => ({ name: redactPII(s.name), detail: redactPII(s.detail) }));
@@ -141,16 +179,17 @@ export async function runStage(
       researchMessage(request, "Which sub-steps need AI, and at what level. Search only if a rule or a limit of today’s AI is unclear."),
       onSearch
     );
-    const { output, model } = await structured(callers, planner, plannerMessage(project, steps, lines, research.notes), liveItems("level", emit, steps.length));
+    const { output, model } = await structured(callers, planner, plannerMessage(project, steps, lines, research.notes), liveFirstOf("level", emit, steps.length));
     const byIndex = new Map(output.steps.map((s) => [s.index, s]));
     if (steps.some((_, i) => !byIndex.has(i))) throw new AgentError("failed", "The planner agent skipped a step. Please try again.");
     const serious = mistakesAreSerious(facts);
     const planned = steps.map((_, i) => {
       const p = byIndex.get(i)!;
       // The planner's own guardrail, enforced: when mistakes are serious, a person checks every AI result.
-      return { level: p.level, why: p.why, personChecks: p.personChecks || (serious && usesModel(p.level)), tag: p.tag, example: p.example, icon: p.icon };
+      const alternatives = p.alternatives.filter((a, k, all) => a.level !== p.level && all.findIndex((b) => b.level === a.level) === k).slice(0, 2);
+      return { level: p.level, why: p.why, personChecks: p.personChecks || (serious && usesModel(p.level)), tag: p.tag, example: p.example, icon: p.icon, alternatives };
     });
-    return { result: scrub({ steps: planned, summary: output.summary, sources: uniqueSources(research.sources) }), model };
+    return { result: scrub({ steps: planned, summary: output.summary, answersSummary: output.answersSummary, sources: uniqueSources(research.sources) }), model };
   }
 
   const plannedSteps: PlannedStep[] = req.steps.map((s, i) => ({ name: steps[i].name, level: s.level, personChecks: s.personChecks }));
@@ -176,9 +215,14 @@ export async function runStage(
       cap === null ? budget : `${budget} (at most $${cap.toLocaleString("en-US")} a month)`,
       research.notes
     ),
-    liveItems("model", emit, plannedSteps.length)
+    liveFirstOf("model", emit, plannedSteps.length)
   );
-  const items = output.items.filter((it, i, all) => it.index >= 0 && it.index < plannedSteps.length && all.findIndex((o) => o.index === it.index) === i);
+  const items = output.items
+    .filter((it, i, all) => it.index >= 0 && it.index < plannedSteps.length && it.options.length > 0 && all.findIndex((o) => o.index === it.index) === i)
+    .map((it) => {
+      const options = it.options.slice(0, 3);
+      return { ...it, options, recommended: Number.isInteger(it.recommended) && it.recommended >= 0 && it.recommended < options.length ? it.recommended : 0 };
+    });
   if (items.length !== plannedSteps.length) throw new AgentError("failed", "The architect agent missed a step. Please try again.");
   items.sort((a, b) => a.index - b.index);
   return {

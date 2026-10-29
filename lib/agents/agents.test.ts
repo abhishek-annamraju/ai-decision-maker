@@ -1,12 +1,12 @@
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { describe, expect, it } from "vitest";
 import { fixtureCallers } from "@/lib/agents/fixture";
-import { stringsFor } from "@/lib/agents/partial";
+import { partialString, stringsFor } from "@/lib/agents/partial";
 import { buildSystemPrompt, SHARED_GUARDRAILS } from "@/lib/agents/prompt";
 import { AGENTS, AgentError, cleanQuestions, runStage, type Callers } from "@/lib/agents/run";
 import type { Fact, Question } from "@/lib/flow/questions";
 import { QuestionerSchema } from "@/lib/agents/questioner";
-import type { AskResult, NexEvent, PlanResult, SplitResult, StackResult } from "@/lib/flow/schema";
+import type { AskResult, ChatResult, NexEvent, PlanResult, SplitResult, StackResult } from "@/lib/flow/schema";
 
 const IDEA = "Answer RFP and security questionnaires faster";
 const quick = fixtureCallers(0);
@@ -48,6 +48,12 @@ describe("agent prompts", () => {
 describe("live parsing", () => {
   it("reads values from half-written JSON once their closing quote arrives", () => {
     expect(stringsFor("name", '{"steps":[{"name":"Read \\"it\\"","detail":"x"},{"name":"Dra')).toEqual(['Read "it"']);
+  });
+
+  it("reads a reply that is still being written", () => {
+    expect(partialString("reply", '{"reply":"Good \\"call\\". Try')).toBe('Good "call". Try');
+    expect(partialString("reply", '{"reply":"Half an escape \\')).toBe("Half an escape ");
+    expect(partialString("reply", '{"change":null')).toBe("");
   });
 });
 
@@ -126,10 +132,11 @@ describe("stages", () => {
       structured: async () => ({
         output: {
           steps: [
-            { index: 0, level: "llm", why: "w", personChecks: false, tag: "t", example: "e", icon: "edit" },
-            { index: 1, level: "none", why: "w", personChecks: false, tag: "t", example: "e", icon: "quality" },
+            { index: 0, level: "llm", why: "w", personChecks: false, tag: "t", example: "e", icon: "edit", alternatives: [{ level: "llm", tradeoff: "same" }, { level: "ml", tradeoff: "cheaper" }] },
+            { index: 1, level: "none", why: "w", personChecks: false, tag: "t", example: "e", icon: "quality", alternatives: [] },
           ],
           summary: "s",
+          answersSummary: "a",
         } as never,
         model: "m",
       }),
@@ -138,6 +145,8 @@ describe("stages", () => {
     const { result } = await runStage({ stage: "plan", idea: IDEA, title: "t", steps, facts: [serious] }, careless, () => {});
     const plan = result as PlanResult;
     expect(plan.steps.map((s) => s.personChecks)).toEqual([true, false]);
+    // An alternative that repeats the chosen level is dropped.
+    expect(plan.steps[0].alternatives.map((a) => a.level)).toEqual(["ml"]);
   });
 
   it("plan: fails cleanly when the planner skips a step", async () => {
@@ -160,26 +169,46 @@ describe("stages", () => {
     ];
     const volume: Fact = { lever: "scale", topic: "t", question: "q", answer: "10 to 50", amount: 30, unit: "questionnaires" };
     const { result } = await runStage({ stage: "stack", idea: IDEA, title: "t", steps, facts: [volume] }, quick, () => {});
-    expect((result as StackResult).items.map((i) => i.index)).toEqual([0, 1, 2]);
+    const stack = result as StackResult;
+    expect(stack.items.map((i) => i.index)).toEqual([0, 1, 2]);
+    // Up to three options per step, with a recommended one that exists.
+    for (const it of stack.items) {
+      expect(it.options.length).toBeGreaterThan(0);
+      expect(it.options.length).toBeLessThanOrEqual(3);
+      expect(it.options[it.recommended]).toBeDefined();
+    }
+    expect(stack.items[2].options.map((o) => o.model)).toContain("GPT-5 mini");
   });
 
   it("chat: streams Nex's reply about a card, with the card sent as data", async () => {
     let sent = "";
     const spy: Callers = {
       ...quick,
-      chat: async (spec, messages, onDelta) => {
-        sent = messages[0].content;
-        return quick.chat(spec, messages, onDelta);
+      structured: async (spec, user, onText) => {
+        if (typeof user !== "string") sent = user[0].content;
+        return quick.structured(spec, user, onText);
       },
     };
     const { events, emit } = collect();
     const { result } = await runStage(
-      { stage: "chat", idea: IDEA, title: "t", context: "Sub-step: Draft answers", messages: [{ role: "user", content: "Why a language model?" }] },
+      { stage: "chat", idea: IDEA, title: "t", mode: "plan", context: "Mode: plan\nSub-step: Draft answers", messages: [{ role: "user", content: "Why a language model?" }] },
       spy,
       emit
     );
     expect(sent).toMatch(/^<card>\n[\s\S]*Sub-step: Draft answers\n<\/card>\n\nWhy a language model\?$/);
-    expect(events.filter((e) => e.type === "delta").map((e) => (e.type === "delta" ? e.text : "")).join("")).toBe((result as { reply: string }).reply);
+    const chat = result as ChatResult;
+    expect(events.filter((e) => e.type === "delta").map((e) => (e.type === "delta" ? e.text : "")).join("")).toBe(chat.reply);
+    expect(chat.change).toBeNull();
+  });
+
+  it("chat: proposes a change that fits the card it is on", async () => {
+    const ask = (mode: "plan" | "stack") =>
+      runStage({ stage: "chat", idea: IDEA, title: "t", mode, context: `Mode: ${mode}`, messages: [{ role: "user", content: "Switch it please" }] }, quick, () => {});
+    const plan = (await ask("plan")).result as ChatResult;
+    expect(plan.change).toMatchObject({ level: "none", tool: null });
+    const stack = (await ask("stack")).result as ChatResult;
+    expect(stack.change?.level).toBeNull();
+    expect(stack.change?.tool?.model).toBe("GPT-5 mini");
   });
 
   it("scrubs personal details from the idea before any agent sees it", async () => {
@@ -187,7 +216,7 @@ describe("stages", () => {
     const spy: Callers = {
       ...quick,
       structured: async (spec, user, onText) => {
-        seen = user;
+        seen = typeof user === "string" ? user : "";
         return quick.structured(spec, user, onText);
       },
     };

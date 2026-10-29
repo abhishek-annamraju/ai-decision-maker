@@ -1,13 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { FIXTURE_QUESTIONS, FIXTURE_SPLIT } from "@/lib/agents/fixture";
-import { budgetFit, itemMonthly, stackCost, usd } from "@/lib/flow/cost";
+import { budgetFit, chosenOption, exactUsd, optionMonthly, stackCost, usd } from "@/lib/flow/cost";
 import { NOT_SURE, allAnswered, budgetCapOf, factLines, factsFrom, firstUnanswered, mistakesAreSerious, volumeOf } from "@/lib/flow/questions";
-import type { StackItem } from "@/lib/flow/schema";
-import { newSession, withAnswer, withSubSteps, type Session } from "@/lib/flow/store";
+import type { StackItem, StackOption } from "@/lib/flow/schema";
+import { levelOf, newSession, withAnswer, withLevel, withNewTool, withSubSteps, withToolPick, type Session } from "@/lib/flow/store";
 import { planMarkdown } from "@/lib/flow/summary";
 
-const item = (over: Partial<StackItem> = {}): StackItem => ({
-  index: 0,
+const option = (over: Partial<StackOption> = {}): StackOption => ({
   model: "m",
   kind: "k",
   when: "w",
@@ -24,26 +23,34 @@ const item = (over: Partial<StackItem> = {}): StackItem => ({
 });
 
 describe("cost", () => {
-  it("computes a step's monthly cost from runs, tokens and prices", () => {
+  it("computes an option's monthly cost from runs, tokens and prices", () => {
     // 10,000 × (2,000 × $1 + 500 × $5) / 1M = $45
-    expect(itemMonthly(item())).toBeCloseTo(45);
-    expect(itemMonthly(item({ inputTokens: 0, outputTokens: 0, usdPerRunOther: 0.01 }))).toBeCloseTo(100);
+    expect(optionMonthly(option())).toBeCloseTo(45);
+    expect(optionMonthly(option({ inputTokens: 0, outputTokens: 0, usdPerRunOther: 0.01 }))).toBeCloseTo(100);
   });
 
   it("ignores negative or missing numbers instead of producing nonsense", () => {
-    expect(itemMonthly(item({ runsPerMonth: -5 }))).toBe(0);
-    expect(itemMonthly(item({ usdPerMillionInput: Number.NaN, outputTokens: 0 }))).toBe(0);
+    expect(optionMonthly(option({ runsPerMonth: -5 }))).toBe(0);
+    expect(optionMonthly(option({ usdPerMillionInput: Number.NaN, outputTokens: 0 }))).toBe(0);
   });
 
-  it("adds fixed costs and compares the total to the budget", () => {
-    const cost = stackCost({ items: [item()], fixedCosts: [{ item: "db", usdPerMonth: 55, why: "" }] });
-    expect(cost.total).toBeCloseTo(100);
-    expect(budgetFit(cost.total, 500)).toEqual({ fits: true, share: cost.total / 500 });
-    expect(budgetFit(cost.total, 50)?.fits).toBe(false);
-    expect(budgetFit(cost.total, null)).toBeNull();
+  it("costs each step's chosen option, Nex's recommendation unless the user picked another", () => {
+    const item: StackItem = { index: 0, options: [option(), option({ usdPerMillionOutput: 0, usdPerMillionInput: 0 })], recommended: 0 };
+    const fixed = [{ item: "db", usdPerMonth: 55, why: "" }];
+    expect(stackCost({ items: [item], fixedCosts: fixed }).total).toBeCloseTo(100);
+    expect(stackCost({ items: [item], fixedCosts: fixed }, { 0: 1 }).total).toBeCloseTo(55);
+    expect(chosenOption(item, 9)).toBe(item.options[0]);
+    expect(budgetFit(100, 500)).toEqual({ fits: true, share: 0.2 });
+    expect(budgetFit(100, 50)?.fits).toBe(false);
+    expect(budgetFit(100, null)).toBeNull();
   });
 
-  it("shows cents for small amounts", () => {
+  it("never shows a real but tiny cost as zero", () => {
+    // 150 runs × 1,000 tokens × $0.02 per million = $0.003
+    const tiny = optionMonthly(option({ runsPerMonth: 150, inputTokens: 1000, outputTokens: 0, usdPerMillionInput: 0.02 }));
+    expect(usd(tiny)).toBe("< $0.01");
+    expect(exactUsd(tiny)).toBe("$0.003");
+    expect(usd(0)).toBe("$0");
     expect(usd(0.9)).toBe("$0.90");
     expect(usd(1234.4)).toBe("$1,234");
   });
@@ -86,19 +93,41 @@ describe("questions and answers", () => {
 });
 
 describe("session", () => {
-  const s0 = { ...newSession({ title: FIXTURE_SPLIT.title, steps: FIXTURE_SPLIT.steps }, "m"), questions: FIXTURE_QUESTIONS.questions, answers: [[1]] };
+  const s0 = { ...newSession({ title: FIXTURE_SPLIT.title, about: FIXTURE_SPLIT.about, steps: FIXTURE_SPLIT.steps }, "m"), questions: FIXTURE_QUESTIONS.questions, answers: [[1]] };
 
   it("starts with the core sub-steps chosen", () => {
     expect(s0.subSteps.filter((s) => s.chosen)).toHaveLength(FIXTURE_SPLIT.steps.filter((s) => s.core).length);
   });
 
   it("clears the plan and stack when the steps or answers change", () => {
-    const planned: Session = { ...s0, plan: { steps: [], summary: "", sources: [] }, stack: { items: [], glue: { pattern: "", tools: "", why: "" }, fixedCosts: [], summary: "", sources: [] } };
+    const planned: Session = { ...s0, plan: { steps: [], summary: "", answersSummary: "", sources: [] }, stack: { items: [], glue: { pattern: "", tools: "", why: "" }, fixedCosts: [], summary: "", sources: [] } };
     expect(withSubSteps(planned, planned.subSteps).plan).toBeNull();
     expect(withAnswer(planned, 0, [2]).stack).toBeNull();
     // Re-choosing the same answer changes nothing, and the questions survive a change of sub-steps.
     expect(withAnswer(planned, 0, [1])).toBe(planned);
     expect(withSubSteps(planned, planned.subSteps).questions).toBe(FIXTURE_QUESTIONS.questions);
+  });
+
+  it("lets the user pick another level or tool, and Nex add one from a chat", () => {
+    const step = { level: "llm" as const, why: "w", personChecks: false, tag: "t", example: "e", icon: "edit" as const, alternatives: [{ level: "ml" as const, tradeoff: "cheaper" }] };
+    const item: StackItem = { index: 0, options: [option({ model: "Claude Haiku 4.5" })], recommended: 0 };
+    const planned: Session = {
+      ...s0,
+      plan: { steps: [step], summary: "", answersSummary: "", sources: [] },
+      stack: { items: [item], glue: { pattern: "", tools: "", why: "" }, fixedCosts: [], summary: "", sources: [] },
+    };
+    const picked = withLevel(planned, 0, "ml", "Use a search model");
+    expect(levelOf(picked, 0)).toBe("ml");
+    // The stack was built for the old level, so it goes; picking Nex's level again clears the pick.
+    expect(picked.stack).toBeNull();
+    expect(levelOf(withLevel(picked, 0, "llm"), 0)).toBe("llm");
+    expect(withLevel(picked, 0, "llm").levelPicks).toEqual({});
+
+    const added = withNewTool(planned, 0, option({ model: "GPT-5 mini" }), "Switch to GPT-5 mini");
+    expect(added.stack!.items[0].options.map((o) => o.model)).toEqual(["Claude Haiku 4.5", "GPT-5 mini"]);
+    expect(added.toolPicks[0]).toBe(1);
+    expect(added.changes["stack:0"]).toBe("Switch to GPT-5 mini");
+    expect(withToolPick(added, 0, 0).toolPicks[0]).toBe(0);
   });
 
   it("copies the plan as Markdown", () => {

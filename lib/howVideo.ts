@@ -1,5 +1,5 @@
 import { FIXTURE_IDEA, FIXTURE_QUESTIONS, FIXTURE_SPLIT, fixtureLevel, fixtureStack } from "@/lib/agents/fixture";
-import { stackCost } from "@/lib/flow/cost";
+import { chosenOption, stackCost } from "@/lib/flow/cost";
 import { factsFrom, volumeOf } from "@/lib/flow/questions";
 import { LEVELS, usesModel, type Level } from "@/lib/levels";
 
@@ -40,7 +40,7 @@ const stack = fixtureStack(
 );
 /** One line per AI step: the step, the model and what it costs a month. */
 const cost = stackCost(stack);
-export const STACK_LINES = stack.items.map((it, i) => ({ step: chosen[it.index].name, model: it.model, monthly: cost.items[i] }));
+export const STACK_LINES = stack.items.map((it, i) => ({ step: chosen[it.index].name, model: chosenOption(it).model, monthly: cost.items[i] }));
 export const MONTHLY_TOTAL = cost.total;
 
 export const levelName = (l: Level) => LEVELS[l].name;

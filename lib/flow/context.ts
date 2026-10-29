@@ -1,33 +1,48 @@
-import { itemMonthly, usd } from "@/lib/flow/cost";
+import { exactUsd, optionMonthly } from "@/lib/flow/cost";
 import { factLines, type Fact } from "@/lib/flow/questions";
-import { CHAT_CONTEXT_MAX, type PlanResult, type StackItem } from "@/lib/flow/schema";
-import { LEVELS } from "@/lib/levels";
+import { CHAT_CONTEXT_MAX, type PlanResult, type StackOption } from "@/lib/flow/schema";
+import { LEVELS, type Level } from "@/lib/levels";
 
 /**
- * What Nex is told about a card when the user asks about it: the card itself, plus the user's answers,
- * so a question like "can this be cheaper?" can be answered against their budget.
+ * What Nex is told about a card when the user asks about it: which step it is on, the card itself (the
+ * level in use and the options), plus the user's answers, so "can this be cheaper?" or "switch to
+ * OpenAI" can be answered against their budget and constraints.
  */
-export function cardContext(
-  step: { name: string; detail: string },
-  plan: PlanResult["steps"][number],
-  facts: Fact[],
-  item?: StackItem
-): string {
+export function cardContext({
+  mode,
+  step,
+  plan,
+  level,
+  facts,
+  option,
+  others = [],
+}: {
+  mode: "plan" | "stack";
+  step: { name: string; detail: string };
+  plan: PlanResult["steps"][number];
+  level: Level;
+  facts: Fact[];
+  option?: StackOption;
+  others?: StackOption[];
+}): string {
   const lines = [
+    `Mode: ${mode}`,
     `Sub-step: ${step.name}${step.detail ? `: ${step.detail}` : ""}`,
-    `Level: ${LEVELS[plan.level].name} (${LEVELS[plan.level].plain})${plan.personChecks ? ", and a person checks the result" : ""}`,
+    `Level in use: ${LEVELS[level].name} (${LEVELS[level].plain})${level !== plan.level ? `; Nex recommended ${LEVELS[plan.level].name}` : ""}${plan.personChecks ? ", and a person checks the result" : ""}`,
     `Why: ${plan.why}`,
-    plan.example ? `Example output: ${plan.example}` : "",
   ];
-  if (item) {
+  if (plan.example) lines.push(`Example output: ${plan.example}`);
+  if (plan.alternatives.length) lines.push(`Other levels: ${plan.alternatives.map((a) => `${LEVELS[a.level].name} (${a.tradeoff})`).join("; ")}`);
+  if (option) {
     lines.push(
-      `Tool or model: ${item.model} (${item.kind})`,
-      `Runs on: ${item.hosting}`,
-      `When: ${item.when}`,
-      `Why this tool: ${item.why}`,
-      `Estimated cost: ${usd(itemMonthly(item))} a month (${item.priceNote})`
+      `Tool or model in use: ${option.model} (${option.kind}) on ${option.hosting}`,
+      `When: ${option.when}`,
+      `Why this tool: ${option.why}`,
+      `Cost inputs: ${option.runsPerMonth} runs a month, ${option.inputTokens} input and ${option.outputTokens} output tokens per run, $${option.usdPerMillionInput}/$${option.usdPerMillionOutput} per million tokens, $${option.usdPerRunOther} other per run`,
+      `Estimated cost: ${exactUsd(optionMonthly(option))} a month (${option.priceNote})`
     );
+    if (others.length) lines.push(`Other options: ${others.map((o) => `${o.model} (${exactUsd(optionMonthly(o))} a month)`).join("; ")}`);
   }
   lines.push("", "User's answers:", ...factLines(facts));
-  return lines.filter((l, i) => l || i > 3).join("\n").slice(0, CHAT_CONTEXT_MAX);
+  return lines.join("\n").slice(0, CHAT_CONTEXT_MAX);
 }

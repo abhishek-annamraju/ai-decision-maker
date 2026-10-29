@@ -56,7 +56,7 @@ function sourcesOf(content: BetaContentBlock[], notes: string): Source[] {
 }
 
 const claudeCallers: Callers = {
-  /** One agent, one call: its own system prompt, effort and structured-output schema. */
+  /** One agent, one call: its own system prompt, effort and structured-output schema (Ask Nex passes a conversation). */
   async structured(spec, user, onText) {
     const model = IDEA_MODEL;
     const stream = getClaudeClient().beta.messages.stream({
@@ -65,7 +65,7 @@ const claudeCallers: Callers = {
       ...fallbacks(model),
       output_config: { effort: spec.effort, format: betaZodOutputFormat(spec.schema!) },
       system: buildSystemPrompt(spec),
-      messages: [{ role: "user", content: user }],
+      messages: typeof user === "string" ? [{ role: "user", content: user }] : user,
     });
     if (onText) stream.on("text", (_delta, snapshot) => onText(snapshot));
     const final = await stream.finalMessage();
@@ -107,23 +107,6 @@ const claudeCallers: Callers = {
       .join("")
       .trim();
     return { notes: notes || "No research needed.", sources: sourcesOf(content, notes) };
-  },
-
-  /** Ask Nex: a short plain-text reply, streamed as it is written. */
-  async chat(spec, messages, onDelta) {
-    const stream = getClaudeClient().beta.messages.stream({
-      model: IDEA_MODEL,
-      max_tokens: 1000,
-      ...fallbacks(IDEA_MODEL),
-      output_config: { effort: spec.effort },
-      system: buildSystemPrompt(spec),
-      messages,
-    });
-    stream.on("text", (delta) => onDelta(delta));
-    const final = await stream.finalMessage();
-    checkStop(final.stop_reason);
-    const text = final.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
-    return { text, model: final.model };
   },
 };
 

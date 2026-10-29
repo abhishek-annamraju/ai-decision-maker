@@ -1,6 +1,6 @@
-import { stackCost, usd } from "@/lib/flow/cost";
+import { chosenIndex, stackCost, usd } from "@/lib/flow/cost";
 import { budgetCapOf, factLines } from "@/lib/flow/questions";
-import { sessionFacts, type Session } from "@/lib/flow/store";
+import { levelOf, sessionFacts, type Session } from "@/lib/flow/store";
 import { LEVELS } from "@/lib/levels";
 
 /** The whole plan as Markdown, ready to paste into a doc or a ticket. */
@@ -16,17 +16,22 @@ export function planMarkdown(idea: string, s: Session): string {
     steps.forEach((step, i) => {
       const p = s.plan!.steps[i];
       if (!p) return;
-      out.push(`- **${step.name}**: ${LEVELS[p.level].name}${p.personChecks ? " (a person checks)" : ""}. ${p.why}`);
+      const level = levelOf(s, i);
+      const note = level === p.level ? p.why : `Changed from Nex’s ${LEVELS[p.level].name}${s.changes[`plan:${i}`] ? `: ${s.changes[`plan:${i}`]}` : ""}.`;
+      out.push(`- **${step.name}**: ${LEVELS[level].name}${p.personChecks ? " (a person checks)" : ""}. ${note}`);
     });
     out.push("");
   }
 
   if (s.stack) {
-    const cost = stackCost(s.stack);
+    const cost = stackCost(s.stack, s.toolPicks);
     out.push("## Tech stack", s.stack.summary, "");
     s.stack.items.forEach((it, i) => {
+      const k = chosenIndex(it, s.toolPicks[it.index]);
+      const o = it.options[k];
+      const others = it.options.filter((_, j) => j !== k).map((x) => x.model);
       out.push(
-        `- **${steps[it.index]?.name ?? `Step ${it.index + 1}`}**: ${it.model} (${it.kind}) on ${it.hosting}. ${it.when} About ${usd(cost.items[i])} a month.`
+        `- **${steps[it.index]?.name ?? `Step ${it.index + 1}`}**: ${o.model} (${o.kind}) on ${o.hosting}. ${o.when} About ${usd(cost.items[i])} a month.${others.length ? ` Alternatives: ${others.join(", ")}.` : ""}`
       );
     });
     out.push("", `**How it runs together:** ${s.stack.glue.pattern} Tools: ${s.stack.glue.tools}.`);

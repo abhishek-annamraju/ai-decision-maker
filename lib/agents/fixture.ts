@@ -1,7 +1,9 @@
 import type { ArchitectOutput } from "@/lib/agents/architect";
 import type { PlannerOutput } from "@/lib/agents/planner";
 import type { QuestionerOutput } from "@/lib/agents/questioner";
-import type { Callers } from "@/lib/agents/run";
+import type { ChatMessage, Callers } from "@/lib/agents/run";
+import type { GuideOutput } from "@/lib/agents/guide";
+import type { StackOption } from "@/lib/flow/schema";
 import type { SplitterOutput } from "@/lib/agents/splitter";
 import type { StepIcon } from "@/components/ui/Icon";
 import { usesModel, type Level } from "@/lib/levels";
@@ -20,6 +22,7 @@ export const FIXTURE_SPLIT: SplitterOutput = {
   offTopic: false,
   offTopicReason: "",
   title: "RFP answer assistant",
+  about: "Helps the proposal team answer RFPs and security questionnaires faster by reusing approved answers, with an expert signing off every response.",
   steps: [
     { name: "Receive the questionnaire", detail: "Import the RFP or security questionnaire file.", core: true, icon: "upload" },
     { name: "Pull out each question", detail: "Split the document into separate questions.", core: true, icon: "document" },
@@ -161,6 +164,20 @@ const CARD: Record<Level, { tag: string; example: string; icon: StepIcon }> = {
   agent: { tag: "Plan & act", example: "Opened a ticket, attached the file and notified the owner.", icon: "gear" },
 };
 
+const ALTERNATIVES: Record<Level, PlannerOutput["steps"][number]["alternatives"]> = {
+  none: [{ level: "automation", tradeoff: "Routes approvals automatically; a person still decides." }],
+  automation: [{ level: "none", tradeoff: "Free, but someone moves every file by hand." }],
+  ml: [
+    { level: "llm", tradeoff: "Copes with odd wording, at several times the cost." },
+    { level: "none", tradeoff: "A person searches by hand; slow at volume." },
+  ],
+  llm: [
+    { level: "ml", tradeoff: "Reuses a past answer as is; cheaper, less tailored." },
+    { level: "none", tradeoff: "A person writes every draft; the slowest option." },
+  ],
+  agent: [{ level: "llm", tradeoff: "One draft at a time; safer and cheaper." }],
+};
+
 const WHY: Record<Level, string> = {
   none: "A person owns this decision; rules or a checklist support it.",
   automation: "Moving files and records between systems needs no model.",
@@ -169,8 +186,12 @@ const WHY: Record<Level, string> = {
   agent: "Several open-ended actions across systems need an agent.",
 };
 
-const STACK: Record<Level, Omit<ArchitectOutput["items"][number], "index" | "runsPerMonth">> = {
-  none: {
+type Option = Omit<StackOption, "runsPerMonth">;
+const TEST = "Test data, not a real quote";
+
+/** The fixture's options per level, recommended first. */
+const STACK: Record<Level, Option[]> = {
+  none: [{
     model: "Review checklist in the bid tool",
     kind: "Person + checklist",
     when: "Every answer, before it leaves the team.",
@@ -182,8 +203,8 @@ const STACK: Record<Level, Omit<ArchitectOutput["items"][number], "index" | "run
     usdPerMillionOutput: 0,
     usdPerRunOther: 0,
     priceNote: "No running cost",
-  },
-  automation: {
+  }],
+  automation: [{
     model: "AWS Step Functions + S3",
     kind: "Workflow",
     when: "Runs for every questionnaire that arrives.",
@@ -194,9 +215,21 @@ const STACK: Record<Level, Omit<ArchitectOutput["items"][number], "index" | "run
     usdPerMillionInput: 0,
     usdPerMillionOutput: 0,
     usdPerRunOther: 0.0001,
-    priceNote: "Test data, not a real quote",
-  },
-  ml: {
+    priceNote: TEST,
+  }, {
+    model: "Zapier",
+    kind: "No-code workflow",
+    when: "If the team has no developers to run AWS workflows.",
+    hosting: "Zapier cloud, US",
+    why: "Quick to set up without code, but costs more per run.",
+    inputTokens: 0,
+    outputTokens: 0,
+    usdPerMillionInput: 0,
+    usdPerMillionOutput: 0,
+    usdPerRunOther: 0.02,
+    priceNote: TEST,
+  }],
+  ml: [{
     model: "Amazon Titan Text Embeddings V2",
     kind: "Search model",
     when: "Use for every search; no bigger model needed.",
@@ -207,9 +240,33 @@ const STACK: Record<Level, Omit<ArchitectOutput["items"][number], "index" | "run
     usdPerMillionInput: 0.02,
     usdPerMillionOutput: 0,
     usdPerRunOther: 0,
-    priceNote: "Test data, not a real quote",
-  },
-  llm: {
+    priceNote: TEST,
+  }, {
+    model: "OpenAI text-embedding-3-small",
+    kind: "Search model",
+    when: "If the company already has an OpenAI agreement.",
+    hosting: "OpenAI API, US",
+    why: "Similar quality and price; data leaves your AWS account.",
+    inputTokens: 600,
+    outputTokens: 0,
+    usdPerMillionInput: 0.02,
+    usdPerMillionOutput: 0,
+    usdPerRunOther: 0,
+    priceNote: TEST,
+  }, {
+    model: "BGE-small (open-weight)",
+    kind: "Self-hosted search model",
+    when: "If data must never leave your own servers.",
+    hosting: "Your own GPU server",
+    why: "No per-call price, but you run and patch the server.",
+    inputTokens: 0,
+    outputTokens: 0,
+    usdPerMillionInput: 0,
+    usdPerMillionOutput: 0,
+    usdPerRunOther: 0,
+    priceNote: TEST,
+  }],
+  llm: [{
     model: "Claude Haiku 4.5",
     kind: "Small language model",
     when: "Use by default; send long or unusual questions to a mid-size model.",
@@ -220,9 +277,33 @@ const STACK: Record<Level, Omit<ArchitectOutput["items"][number], "index" | "run
     usdPerMillionInput: 1,
     usdPerMillionOutput: 5,
     usdPerRunOther: 0,
-    priceNote: "Test data, not a real quote",
-  },
-  agent: {
+    priceNote: TEST,
+  }, {
+    model: "GPT-5 mini",
+    kind: "Small language model",
+    when: "If the company prefers OpenAI or already has a contract.",
+    hosting: "Azure OpenAI, US region",
+    why: "Comparable drafting quality; moves this step outside AWS.",
+    inputTokens: 3000,
+    outputTokens: 400,
+    usdPerMillionInput: 0.25,
+    usdPerMillionOutput: 2,
+    usdPerRunOther: 0,
+    priceNote: TEST,
+  }, {
+    model: "Claude Sonnet 4.6",
+    kind: "Mid-size language model",
+    when: "Only if drafts from the small model need heavy edits.",
+    hosting: "Amazon Bedrock, US region",
+    why: "Better on long, technical questions, at about three times the cost.",
+    inputTokens: 3000,
+    outputTokens: 400,
+    usdPerMillionInput: 3,
+    usdPerMillionOutput: 15,
+    usdPerRunOther: 0,
+    priceNote: TEST,
+  }],
+  agent: [{
     model: "Claude Sonnet 4.6",
     kind: "Mid-size language model",
     when: "Use for every run; cap the number of actions per run.",
@@ -233,8 +314,8 @@ const STACK: Record<Level, Omit<ArchitectOutput["items"][number], "index" | "run
     usdPerMillionInput: 3,
     usdPerMillionOutput: 15,
     usdPerRunOther: 0,
-    priceNote: "Test data, not a real quote",
-  },
+    priceNote: TEST,
+  }],
 };
 
 /** The JSON inside a <tag>…</tag> of an agent's user message. */
@@ -248,8 +329,16 @@ function plannerOutput(user: string): PlannerOutput {
   const levels = steps.map((s) => fixtureLevel(s.name));
   const ai = levels.filter(usesModel).length;
   return {
-    steps: steps.map((s, i) => ({ index: s.index, level: levels[i], why: WHY[levels[i]], personChecks: levels[i] === "llm", ...CARD[levels[i]] })),
+    steps: steps.map((s, i) => ({
+      index: s.index,
+      level: levels[i],
+      why: WHY[levels[i]],
+      personChecks: levels[i] === "llm",
+      ...CARD[levels[i]],
+      alternatives: ALTERNATIVES[levels[i]],
+    })),
     summary: `${ai} of ${steps.length} steps need a model. Keep a person reviewing every drafted answer before it goes out.`,
+    answersSummary: "About 30 questionnaires a month of internal pricing and plans, on AWS, where a wrong answer could lose a bid.",
   };
 }
 
@@ -258,9 +347,9 @@ export function fixtureStack(steps: { index: number; level: Level }[], runs: num
   return {
     items: steps.map((s) => ({
       index: s.index,
-      ...STACK[s.level],
       // About 150 questions per questionnaire for the per-question steps; workflows run once per questionnaire.
-      runsPerMonth: s.level === "automation" ? runs : runs * 150,
+      options: STACK[s.level].map((o) => ({ ...o, runsPerMonth: s.level === "automation" ? runs : runs * 150 })),
+      recommended: 0,
     })),
     glue: {
       pattern: "A queued workflow: each questionnaire flows through the steps, then waits for review.",
@@ -278,18 +367,37 @@ function architectOutput(user: string): ArchitectOutput {
   return fixtureStack(steps, runs);
 }
 
+/** Ask Nex in the fixture: explains, and proposes a change when asked to change or switch something. */
+function guideOutput(messages: ChatMessage[]): GuideOutput {
+  const turns = messages.filter((m) => m.role === "user");
+  // The first turn carries the card inside <card> tags; only the user's own words count.
+  const last = (turns.at(-1)?.content ?? "").replace(/<card>[\s\S]*<\/card>/, "");
+  const stack = /Mode: stack/.test(messages[0]?.content ?? "");
+  const wantsChange = /\b(change|switch|use|instead)\b/i.test(last);
+  const reply = wantsChange
+    ? `Here’s the change. ${stack ? "GPT-5 mini drafts about as well and costs less here, but moves this step to Azure." : "A person could do this step, but it gets slow at volume."} Apply it below if you’re happy. (Test reply ${turns.length}.)`
+    : `Good question. This card’s choice comes from what the step has to do, not from what is fashionable. If you want it cheaper, try the option below it and see what breaks first. (Test reply ${turns.length}, not a live answer.)`;
+  if (!wantsChange) return { reply, change: null };
+  return stack
+    ? { reply, change: { summary: "Switch to GPT-5 mini", level: null, tool: { ...STACK.llm[1], runsPerMonth: 4500, priceNote: "List price from Nex, check before buying" } } }
+    : { reply, change: { summary: "Let a person do this step", level: "none", tool: null } };
+}
+
 export function fixtureCallers(delayMs = 350): Callers {
   const pause = () => new Promise((r) => setTimeout(r, delayMs));
   return {
     async structured(spec, user, onText) {
+      const text = typeof user === "string" ? user : user.map((m) => m.content).join("\n");
       const output =
         spec.id === "splitter"
           ? FIXTURE_SPLIT
           : spec.id === "questioner"
             ? FIXTURE_QUESTIONS
             : spec.id === "planner"
-              ? plannerOutput(user)
-              : architectOutput(user);
+              ? plannerOutput(text)
+              : spec.id === "guide"
+                ? guideOutput(typeof user === "string" ? [{ role: "user", content: user }] : user)
+                : architectOutput(text);
       const json = JSON.stringify(output);
       // Stream it in a few chunks, like the real model, so live progress is exercised too.
       for (let i = 1; i <= 4; i++) {
@@ -303,14 +411,6 @@ export function fixtureCallers(delayMs = 350): Callers {
       if (user.includes("list prices")) onSearch("Amazon Bedrock pricing per million tokens");
       await pause();
       return { notes: "No research needed.", sources: [] };
-    },
-    async chat(_spec, messages, onDelta) {
-      const reply = `Good question. This card’s level comes from what the step has to do, not from what is fashionable. If you want it cheaper, try the level below and see what breaks first. (Test reply ${messages.filter((m) => m.role === "user").length}, not a live answer.)`;
-      for (const word of reply.split(/(?<= )/)) {
-        await new Promise((r) => setTimeout(r, Math.min(delayMs, 40)));
-        onDelta(word);
-      }
-      return { text: reply, model: FIXTURE_MODEL };
     },
   };
 }

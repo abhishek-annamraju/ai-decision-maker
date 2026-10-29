@@ -13,3 +13,16 @@ export function stringsFor(key: string, partialJson: string): string[] {
     }
   });
 }
+
+/** A string value that may still be being written (no closing quote yet), unescaped as far as it goes. */
+export function partialString(key: string, partialJson: string): string {
+  const m = partialJson.match(new RegExp(`"${key}"\\s*:\\s*"((?:[^"\\\\]|\\\\.)*)`));
+  if (!m) return "";
+  // Drop a trailing lone backslash or half-written \u escape, then unescape what is complete.
+  const body = m[1].replace(/\\(u[0-9a-fA-F]{0,3})?$/, "");
+  try {
+    return JSON.parse(`"${body}"`) as string;
+  } catch {
+    return body;
+  }
+}

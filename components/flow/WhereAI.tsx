@@ -1,27 +1,33 @@
 "use client";
 
+import { useState } from "react";
+import { clsx } from "clsx";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
+import { DecisionCard, DecisionGrid, LevelBadge, WhyPanel } from "@/components/flow/DecisionCard";
 import { LevelMix } from "@/components/flow/LevelMix";
 import { Sources } from "@/components/flow/Sources";
-import { StepCard, StepList } from "@/components/flow/StepCard";
 import { cardContext } from "@/lib/flow/context";
 import type { Fact } from "@/lib/flow/questions";
-import type { PlanResult } from "@/lib/flow/schema";
-import { LEVELS, usesModel } from "@/lib/levels";
+import type { ChatChange, PlanResult } from "@/lib/flow/schema";
+import { LEVELS, usesModel, type Level } from "@/lib/levels";
 
 const STARTERS = ["Why this level?", "Could it be simpler?", "What could go wrong?"];
 
 /**
- * Step 4: each sub-step on the journey line with its level, why, and an example of what it produces.
- * The heading says how many steps need a model; the legend shows the mix at a glance.
+ * Step 4: a grid of cards, one per sub-step, each showing its level. Opening a card shows why, an
+ * example of what the step produces, and the top options (Nex's recommendation plus up to two other
+ * levels) to choose from; Nex can also propose a change in chat.
  */
 export function WhereAI({
   idea,
   title,
   steps,
   plan,
+  levels,
+  changes,
   facts,
+  onLevel,
   onStack,
   onChangeAnswers,
 }: {
@@ -29,57 +35,115 @@ export function WhereAI({
   title: string;
   steps: { name: string; detail: string }[];
   plan: PlanResult;
+  /** The level in use per step (the user's pick or Nex's recommendation). */
+  levels: Level[];
+  changes: Record<string, string>;
   facts: Fact[];
+  onLevel: (index: number, level: Level, note?: string) => void;
   onStack: () => void;
   onChangeAnswers: () => void;
 }) {
-  const ai = plan.steps.filter((s) => usesModel(s.level)).length;
+  const [open, setOpen] = useState<number | null>(null);
+  const ai = levels.filter(usesModel).length;
+
   return (
     <section aria-labelledby="fit-title" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
-      <header className="grid grid-cols-[minmax(0,1fr)] items-end gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,25rem)]">
+      <header className="grid grid-cols-[minmax(0,1fr)] items-end gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-muted">Step 4 of 5 · Where AI fits</p>
           <h2 id="fit-title" className="mt-1 text-balance font-display text-xl font-semibold leading-tight sm:text-2xl">
             {ai === 0 ? "No step needs a model." : `${ai} of ${steps.length} steps need a model.`}{" "}
-            <span className="marker">{ai === 0 ? "The cheapest AI is none." : "Here’s where, and why."}</span>
+            <span className="marker">{ai === 0 ? "The cheapest AI is none." : "Open a card to see why, or change it."}</span>
           </h2>
         </div>
-        <LevelMix levels={plan.steps.map((s) => s.level)} />
+        <LevelMix levels={levels} />
       </header>
 
-      <StepList label="Sub-steps and their level of AI">
+      <DecisionGrid label="Sub-steps and their level of AI">
         {steps.map((step, i) => {
           const p = plan.steps[i];
+          const level = levels[i];
+          // Nex's recommendation first, then the alternatives; a level picked in chat joins the list.
+          const options: { level: Level; note: string }[] = [
+            { level: p.level, note: p.why },
+            ...p.alternatives.map((a) => ({ level: a.level, note: a.tradeoff })),
+          ];
+          if (!options.some((o) => o.level === level)) options.push({ level, note: changes[`plan:${i}`] ?? "Your choice" });
           return (
-            <StepCard
+            <DecisionCard
               key={`${i}-${step.name}`}
               n={i + 1}
-              level={p.level}
+              level={level}
               icon={p.icon}
               title={step.name}
-              detail={step.detail}
-              tag={p.tag}
-              whyTitle={`Why ${LEVELS[p.level].phrase}?`}
-              why={p.why}
-              aside={
-                p.example ? (
-                  <figure className="m-0 h-full rounded-xl border bg-background/70 p-3">
-                    <figcaption className="text-xs font-semibold uppercase tracking-wider text-muted">Example</figcaption>
-                    <p className="mt-1 text-sm">{p.example}</p>
-                  </figure>
-                ) : null
-              }
-              ask={{ idea, title, context: cardContext(step, p, facts), starters: STARTERS }}
+              line={p.example ? `e.g. ${p.example}` : step.detail}
+              tag={level === p.level ? p.tag : LEVELS[level].does}
+              changed={level !== p.level ? (changes[`plan:${i}`] ?? `Nex recommended ${LEVELS[p.level].name}`) : undefined}
+              open={open === i}
+              onToggle={() => setOpen(open === i ? null : i)}
+              ask={{
+                idea,
+                title,
+                mode: "plan",
+                context: cardContext({ mode: "plan", step, plan: p, level, facts }),
+                starters: STARTERS,
+                onApply: (c: ChatChange) => c.level && onLevel(i, c.level, c.summary),
+              }}
             >
-              {p.personChecks && (
-                <p className="inline-flex items-center gap-1 text-xs font-semibold text-warning">
-                  <Icon name="people" size={13} /> A person checks this
-                </p>
-              )}
-            </StepCard>
+              <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                <div className="grid content-start gap-3">
+                  {step.detail && <p className="text-sm text-muted">{step.detail}</p>}
+                  <WhyPanel level={p.level} title={`Why Nex picks ${LEVELS[p.level].phrase}`}>
+                    {p.why}
+                    {p.personChecks && (
+                      <span className="mt-1.5 flex items-center gap-1 text-xs font-semibold text-warning">
+                        <Icon name="people" size={13} /> A person checks this
+                      </span>
+                    )}
+                  </WhyPanel>
+                  {p.example && (
+                    <figure className="m-0 rounded-xl border bg-background/70 p-3">
+                      <figcaption className="text-xs font-semibold uppercase tracking-wider text-muted">Example</figcaption>
+                      <p className="mt-1 text-sm">{p.example}</p>
+                    </figure>
+                  )}
+                </div>
+
+                <fieldset className="min-w-0">
+                  <legend className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted">Top options</legend>
+                  <div className="grid gap-2">
+                    {options.map((o) => {
+                      const on = o.level === level;
+                      return (
+                        <label
+                          key={o.level}
+                          className={clsx(
+                            "flex cursor-pointer items-start gap-3 rounded-xl border-2 p-2.5 transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent",
+                            on ? "border-accent bg-accent-soft/60" : "border-border bg-surface hover:border-accent/50"
+                          )}
+                        >
+                          <input type="radio" name={`level-${i}`} checked={on} onChange={() => onLevel(i, o.level)} className="sr-only" />
+                          <LevelBadge level={o.level} size="sm" />
+                          <span className="min-w-0 flex-1 text-sm">
+                            {o.level === p.level && (
+                              <span className="mb-0.5 inline-flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-[0.7rem] font-semibold text-accent-contrast">
+                                <Icon name="star" size={10} /> Nex recommends
+                              </span>
+                            )}
+                            <span className="block text-foreground/80">{o.level === p.level ? LEVELS[o.level].plain : o.note}</span>
+                          </span>
+                          {on && <Icon name="check" size={16} strokeWidth={3} className="mt-1 shrink-0 text-accent" />}
+                        </label>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-2 text-xs text-muted">Changing a level redoes the tech stack for it.</p>
+                </fieldset>
+              </div>
+            </DecisionCard>
           );
         })}
-      </StepList>
+      </DecisionGrid>
 
       <Sources sources={plan.sources} />
 
