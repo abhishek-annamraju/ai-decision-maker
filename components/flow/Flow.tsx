@@ -6,7 +6,6 @@ import { NexSays } from "@/components/nex/Nex";
 import { Button } from "@/components/ui/Button";
 import { Actions, Stage } from "@/components/ui/Stage";
 import { IdeaForm } from "@/components/idea/IdeaForm";
-import { AnswerCards } from "@/components/flow/AnswerCards";
 import { Mission } from "@/components/flow/Mission";
 import { Questions } from "@/components/flow/Questions";
 import { Stepper } from "@/components/flow/Stepper";
@@ -180,52 +179,23 @@ export function Flow({ idea }: { idea: string }) {
     );
   }
 
-  // Beside every step once the idea is split: the mission card with the journey. While answering, the
-  // answer cards sit under it on wide screens and under the question on phones.
-  const answering = mounted && !failure && session?.questions && at === "questions";
-  const nexLine =
-    at === "stack" ? session?.stack?.summary : at === "plan" ? session?.plan?.summary : at === "steps" ? "Pick the sub-steps that apply. Fewer steps, clearer plan." : undefined;
-  const answerCards = (className: string) =>
-    answering ? (
-      <AnswerCards
-        questions={session.questions!}
-        answers={session.answers}
-        current={Math.min(session.question, session.questions!.length - 1)}
-        onPick={toQuestion}
-        className={className}
-      />
-    ) : null;
+  // Beside every step once the idea is split: the running summary of how the plan has evolved.
+  const emotion = at === "stack" ? "star" : at === "plan" ? "idea" : at === "questions" ? "listen" : "nerd";
 
   return (
-    <div className="mx-auto mt-2 grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-4">
+    <div className="mx-auto mt-1 grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-4">
       <Stepper current={session ? indexOf(at) : 1} furthest={furthest} onGo={(i) => go(ORDER[i - 1])} />
-      <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
-        <span className="text-muted">Your idea:</span>
-        <span className="min-w-0 font-semibold">{session?.title || idea}</span>
-        {session?.model === FIXTURE_MODEL && (
-          <span className="rounded-full bg-[var(--warning-soft)] px-2 py-0.5 text-xs font-semibold text-warning">Test data, not a live plan</span>
-        )}
-        <Link href="/" className="ml-auto text-xs text-muted underline-offset-2 hover:text-foreground hover:underline">
-          Change idea
-        </Link>
-      </p>
       {mounted && session ? (
-        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-6">
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[17rem_minmax(0,1fr)] lg:gap-6">
           <Mission
-            title={session.title}
             idea={idea}
-            line={nexLine}
-            emotion={at === "stack" ? "star" : at === "questions" ? "listen" : "search"}
-            current={indexOf(at)}
-            furthest={furthest}
-            onGo={(i) => go(ORDER[i - 1])}
-          >
-            {answerCards("hidden lg:block")}
-          </Mission>
-          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
-            {body}
-            {answerCards("lg:hidden")}
-          </div>
+            session={session}
+            emotion={emotion}
+            fixture={session.model === FIXTURE_MODEL}
+            onStep={go}
+            onQuestion={toQuestion}
+          />
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">{body}</div>
         </div>
       ) : (
         body

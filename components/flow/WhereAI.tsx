@@ -39,7 +39,7 @@ export function WhereAI({
       <header className="grid grid-cols-[minmax(0,1fr)] items-end gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,25rem)]">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-muted">Step 4 of 5 · Where AI fits</p>
-          <h2 id="fit-title" className="mt-1 text-balance font-display text-2xl font-semibold leading-tight sm:text-3xl">
+          <h2 id="fit-title" className="mt-1 text-balance font-display text-xl font-semibold leading-tight sm:text-2xl">
             {ai === 0 ? "No step needs a model." : `${ai} of ${steps.length} steps need a model.`}{" "}
             <span className="marker">{ai === 0 ? "The cheapest AI is none." : "Here’s where, and why."}</span>
           </h2>

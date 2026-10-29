@@ -50,8 +50,12 @@ for (const [tag, viewport] of [['desktop', { width: 1280, height: 860 }], ['mobi
 
   // 3. Questions written for the idea, with Nex's pick pre-selected; the answer cards start greyed.
   await page.getByText('How many RFPs and security questionnaires do you answer a month?').waitFor({ timeout: 15_000 });
-  const cards = page.getByRole('region', { name: 'Your answers' });
-  if (!/^0 of 7$/.test(await cards.locator('h2 span').innerText())) fail('cards should start unanswered');
+  // On phones the summary is folded away; open it to watch the answers lock in.
+  const fold = page.getByText('Summary so far');
+  if (await fold.isVisible()) await fold.click();
+  const cards = page.getByRole('region', { name: /Your answers/ });
+  const count = () => cards.locator('h3 > span').innerText();
+  if (!/^0 of 7$/.test(await count())) fail('answers should start empty');
   await shot('2-question');
   for (let i = 0; i < 10; i++) {
     const next = page.getByRole('button', { name: /^(Next|Find where AI fits)/ });
@@ -65,7 +69,7 @@ for (const [tag, viewport] of [['desktop', { width: 1280, height: 860 }], ['mobi
     const last = /Find where AI fits/.test(await next.innerText());
     if (last) {
       await shot('2b-answered');
-      if (!/^6 of 7$/.test(await cards.locator('h2 span').innerText())) fail('cards should lock in as questions are answered');
+      if (!/^6 of 7$/.test(await count())) fail('answers should lock in as questions are answered');
     }
     await next.click();
     if (last) break;
@@ -76,7 +80,7 @@ for (const [tag, viewport] of [['desktop', { width: 1280, height: 860 }], ['mobi
   await toStack.waitFor({ timeout: 15_000 });
   if (!(await page.getByRole('heading', { name: /Summarise the buyer’s requirements/ }).isVisible())) fail('user-added step missing from the plan');
   if (await page.getByText('Receive the questionnaire').count()) fail('unticked step should not be planned');
-  if (await page.getByRole('region', { name: 'Your answers' }).count()) fail('answer cards should not show on the plan');
+  if (await page.getByRole('button', { name: /^Bids a month:/ }).count()) fail('the answer list should not show on the plan');
   await shot('3-plan');
   await page.getByRole('button', { name: 'Ask Nex' }).first().click();
   await page.getByRole('button', { name: 'Why this level?' }).first().click();

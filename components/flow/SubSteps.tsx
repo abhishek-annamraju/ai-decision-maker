@@ -36,22 +36,22 @@ export function SubSteps({
       <header className="grid grid-cols-[minmax(0,1fr)] items-center gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-accent">Step 2 of 5</p>
-          <h2 id="steps-title" className="mt-1 text-balance font-display text-2xl font-semibold leading-tight sm:text-3xl">
+          <h2 id="steps-title" className="mt-1 text-balance font-display text-xl font-semibold leading-tight sm:text-2xl">
             Break it into sub-steps
           </h2>
           <p className="mt-1 text-sm text-muted">Tick the ones that apply. You’ll pick the level of AI for each later.</p>
         </div>
-        <NexSays moment={{ emotion: "nerd", line: `I found ${found} sub-steps. Keep the ones that apply and add any I missed.` }} size={64} />
+        <NexSays moment={{ emotion: "nerd", line: `I found ${found} sub-steps. Keep the ones that apply and add any I missed.` }} size={48} />
       </header>
 
       <fieldset className="min-w-0">
         <legend className="sr-only">Sub-steps to plan</legend>
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <ul className="grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
           {subSteps.map((s, i) => (
             <li key={`${i}-${s.name}`} className="relative min-w-0">
               <label
                 className={clsx(
-                  "card-shadow flex h-full cursor-pointer flex-col gap-2 rounded-2xl border-2 bg-surface/95 p-4 backdrop-blur transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent",
+                  "card-shadow flex h-full cursor-pointer flex-col gap-1.5 rounded-2xl border-2 bg-surface/95 p-3.5 backdrop-blur transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent",
                   s.chosen ? "border-accent/60" : "border-transparent opacity-75 hover:opacity-100"
                 )}
               >
@@ -68,13 +68,13 @@ export function SubSteps({
                   </span>
                   <span
                     aria-hidden="true"
-                    className={clsx("ml-auto grid size-11 place-items-center rounded-xl", s.chosen ? "bg-accent-soft text-accent" : "bg-surface-2 text-muted")}
+                    className={clsx("ml-auto grid size-9 place-items-center rounded-xl", s.chosen ? "bg-accent-soft text-accent" : "bg-surface-2 text-muted")}
                   >
-                    <Icon name={s.icon} size={22} />
+                    <Icon name={s.icon} size={18} />
                   </span>
                 </span>
-                <span className="text-base font-semibold leading-snug">{s.name}</span>
-                {s.detail && <span className="text-sm text-muted">{s.detail}</span>}
+                <span className="text-sm font-semibold leading-snug">{s.name}</span>
+                {s.detail && <span className="text-xs text-muted">{s.detail}</span>}
                 {s.custom && <span className="mt-auto text-xs font-semibold text-accent">Added by you</span>}
               </label>
               {s.custom && (

@@ -20,12 +20,12 @@ function OptionArt({ q, index, on }: { q: Question; index: number; on: boolean }
     const n = q.options.length;
     const tone = STACK_TONES[Math.min(STACK_TONES.length - 1, Math.round((index / Math.max(1, n - 1)) * (STACK_TONES.length - 1)))];
     return (
-      <span aria-hidden="true" className="relative ml-auto h-10 w-12 shrink-0">
+      <span aria-hidden="true" className="relative ml-auto h-8 w-10 shrink-0">
         {Array.from({ length: index + 1 }, (_, k) => (
           <span
             key={k}
-            className={clsx("absolute h-8 w-7 rounded-md border-2 border-surface shadow-sm", tone, k < index && "opacity-60")}
-            style={{ right: `${k * 5}px`, top: `${(index - k) * 2}px` }}
+            className={clsx("absolute h-6 w-5 rounded border-2 border-surface shadow-sm", tone, k < index && "opacity-60")}
+            style={{ right: `${k * 4}px`, top: `${(index - k) * 2}px` }}
           />
         ))}
       </span>
@@ -36,8 +36,8 @@ function OptionArt({ q, index, on }: { q: Question; index: number; on: boolean }
 
 function Art({ icon, on }: { icon: IconName; on: boolean }) {
   return (
-    <span aria-hidden="true" className={clsx("ml-auto grid size-11 shrink-0 place-items-center rounded-xl", on ? "bg-surface text-accent" : "bg-surface-2 text-muted")}>
-      <Icon name={icon} size={22} />
+    <span aria-hidden="true" className={clsx("ml-auto grid size-8 shrink-0 place-items-center rounded-lg", on ? "bg-surface text-accent" : "bg-surface-2 text-muted")}>
+      <Icon name={icon} size={17} />
     </span>
   );
 }
@@ -96,7 +96,7 @@ export function Questions({
   const options = [...q.options.map((o, j) => ({ value: j, label: o.label })), { value: NOT_SURE, label: NOT_SURE_LABEL }];
 
   return (
-    <section className="card-shadow min-w-0 rounded-3xl border bg-surface/95 p-5 backdrop-blur sm:p-7">
+    <section className="card-shadow min-w-0 rounded-3xl border bg-surface/95 p-5 backdrop-blur sm:p-6">
       <fieldset key={i} className="min-w-0 motion-safe:animate-[rise-in_0.25s_ease-out]">
         <legend className="block w-full">
           <span className="flex flex-wrap items-center gap-2">
@@ -107,14 +107,14 @@ export function Questions({
               <Icon name={q.icon} size={14} /> {q.topic}
             </span>
           </span>
-          <span className="mt-4 block text-balance font-display text-2xl font-semibold leading-tight sm:text-3xl">{q.ask}</span>
-          <span className="mt-2 block text-base text-muted">
+          <span className="mt-3 block text-balance font-display text-xl font-semibold leading-tight sm:text-2xl">{q.ask}</span>
+          <span className="mt-1.5 block text-sm text-muted">
             {q.why}
             {q.multi && <span className="font-semibold text-foreground"> Pick all that apply.</span>}
           </span>
         </legend>
 
-        <div className="mt-5 grid gap-3 sm:grid-cols-2">
+        <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
           {options.map((o) => {
             const on = selected.includes(o.value);
             const pick = q.suggested.includes(o.value);
@@ -131,7 +131,7 @@ export function Questions({
                   advance.current = setTimeout(() => go(i + 1), 280);
                 }}
                 className={clsx(
-                  "relative flex min-h-20 cursor-pointer items-center gap-3 rounded-2xl border-2 px-4 py-3 text-base transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent",
+                  "relative flex min-h-14 cursor-pointer items-center gap-3 rounded-xl border-2 px-3.5 py-2 text-sm transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent",
                   on && pending && "border-dashed border-accent bg-accent-soft/50",
                   on && !pending && "border-accent bg-accent-soft font-semibold",
                   !on && "border-border bg-surface hover:border-accent/50",
@@ -149,13 +149,13 @@ export function Questions({
                 <span
                   aria-hidden="true"
                   className={clsx(
-                    "grid size-5 shrink-0 place-items-center border-2",
+                    "grid size-4 shrink-0 place-items-center border-2",
                     q.multi ? "rounded-md" : "rounded-full",
                     on ? "border-accent" : "border-border",
                     on && q.multi && "bg-accent text-accent-contrast"
                   )}
                 >
-                  {on && (q.multi ? <Icon name="check" size={12} strokeWidth={3.5} /> : <span className="size-2.5 rounded-full bg-accent" />)}
+                  {on && (q.multi ? <Icon name="check" size={10} strokeWidth={3.5} /> : <span className="size-2 rounded-full bg-accent" />)}
                 </span>
                 <span className="min-w-0 flex-1">{o.label}</span>
                 <OptionArt q={q} index={o.value} on={on} />
@@ -170,9 +170,9 @@ export function Questions({
         </div>
       </fieldset>
 
-      {pending && <p className="mt-3 text-sm text-muted">Nex’s pick is marked from what’s typical for ideas like yours. Next keeps it.</p>}
+      {pending && <p className="mt-2.5 text-xs text-muted">Nex’s pick is marked from what’s typical for ideas like yours. Next keeps it.</p>}
 
-      <div className="no-print mt-6 flex flex-wrap items-center justify-between gap-2.5 border-t pt-5">
+      <div className="no-print mt-4 flex flex-wrap items-center justify-between gap-2.5 border-t pt-4">
         <Button variant="secondary" onClick={() => go(i - 1)} disabled={i === 0}>
           <Icon name="back" size={15} /> Back
         </Button>

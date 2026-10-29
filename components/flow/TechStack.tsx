@@ -62,7 +62,7 @@ export function TechStack({
       <header className="grid grid-cols-[minmax(0,1fr)] items-end gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,25rem)]">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-muted">Step 5 of 5 · Tech stack</p>
-          <h2 id="stack-title" className="mt-1 text-balance font-display text-2xl font-semibold leading-tight sm:text-3xl">
+          <h2 id="stack-title" className="mt-1 text-balance font-display text-xl font-semibold leading-tight sm:text-2xl">
             Your tech stack, <span className="marker">about {usd(cost.total)} a month.</span>
           </h2>
         </div>

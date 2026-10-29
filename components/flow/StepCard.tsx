@@ -70,31 +70,33 @@ export function StepCard({
       </span>
       <article className={clsx("@container card-shadow min-w-0 overflow-hidden rounded-2xl border bg-surface/95 backdrop-blur")}>
         <span aria-hidden="true" className={clsx("block h-1.5", tone.solid)} />
-        <div className="p-4">
+        <div className="p-3.5">
           <header className="flex flex-wrap items-start justify-between gap-3">
             <div className="flex min-w-0 flex-1 items-start gap-3">
-              <span aria-hidden="true" className={clsx("grid size-12 shrink-0 place-items-center rounded-2xl", tone.soft, tone.text)}>
-                <Icon name={icon} size={24} />
+              <span aria-hidden="true" className={clsx("grid size-10 shrink-0 place-items-center rounded-xl", tone.soft, tone.text)}>
+                <Icon name={icon} size={20} />
               </span>
               <div className="flex min-w-0 flex-col items-start gap-1.5">
-                <h3 className="text-base font-semibold leading-snug sm:text-lg">
+                <h3 className="text-base font-semibold leading-snug">
                   <span className="sr-only">Step {n}: </span>
                   {title}
                 </h3>
                 {detail && <p className="-mt-1 text-sm text-muted">{detail}</p>}
                 {children}
-                <AskNexButton open={open} onClick={() => setOpen((o) => !o)} controls={panel} />
               </div>
             </div>
             <LevelBadge level={level} tag={tag} />
           </header>
 
-          <div className="mt-3 grid gap-3 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,15rem)]">
+          <div className="mt-2.5 grid gap-2.5 @2xl:grid-cols-[minmax(0,1fr)_minmax(0,15rem)]">
             <div className="min-w-0 rounded-xl bg-surface-2/70 p-3">
-              <p className="flex items-center gap-1.5 text-sm font-semibold">
-                <Icon name={level === "none" || level === "automation" ? "check" : "idea"} size={15} className={tone.text} />
-                {whyTitle}
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="flex items-center gap-1.5 text-sm font-semibold">
+                  <Icon name={level === "none" || level === "automation" ? "check" : "idea"} size={15} className={tone.text} />
+                  {whyTitle}
+                </p>
+                <AskNexButton open={open} onClick={() => setOpen((o) => !o)} controls={panel} />
+              </div>
               <p className="mt-1 text-sm text-foreground/80">{why}</p>
             </div>
             <div className="min-w-0">{aside}</div>
