@@ -44,6 +44,12 @@ export interface Source {
   url: string;
 }
 
+/** A short tag for what settled a step's level: from the user's answers, or from the work itself. */
+export interface DecisionFactor {
+  label: string;
+  from: "answers" | "task";
+}
+
 /** Another level that would also work for a step, with what it trades. */
 export interface LevelOption {
   level: Level;
@@ -62,6 +68,8 @@ export interface PlanResult {
     icon: StepIcon;
     /** Up to two other levels that would also work. */
     alternatives: LevelOption[];
+    /** The decision factors that settled the level, as short tags. */
+    factors: DecisionFactor[];
   }[];
   summary: string;
   /** What the user's answers add up to, in a sentence. */
@@ -91,6 +99,25 @@ export interface StackItem {
   index: number;
   options: StackOption[];
   recommended: number;
+  /** What a team putting AI everywhere would use here: the report's comparison point. */
+  hasty: StackOption;
+}
+
+/** One row of the report's comparison. */
+export interface ReportDimension {
+  name: string;
+  nex: string;
+  hasty: string;
+  better: "nex" | "hasty" | "same";
+}
+
+/** Step 6: Nex's plan against "AI everywhere", in words. The figures are computed by the app. */
+export interface ReportResult {
+  headline: string;
+  summary: string;
+  dimensions: ReportDimension[];
+  hastyRisks: string[];
+  nextSteps: string[];
 }
 
 /** Step 5's result. Costs are inputs; the app computes the totals (lib/flow/cost.ts). */
@@ -130,6 +157,27 @@ export const NexRequestSchema = z.discriminatedUnion("stage", [
     facts,
   }),
   z.object({
+    stage: z.literal("report"),
+    idea,
+    title,
+    /** Each step as planned, with the costs the page computed for both approaches. */
+    steps: z
+      .array(
+        z.object({
+          name: z.string().trim().min(1).max(STEP_NAME_MAX),
+          level: z.enum(LEVEL_IDS),
+          tool: z.string().max(120),
+          monthly: z.number(),
+          hastyTool: z.string().max(120),
+          hastyMonthly: z.number(),
+        })
+      )
+      .min(1)
+      .max(MAX_STEPS),
+    totals: z.object({ nex: z.number(), hasty: z.number(), budget: z.string().max(120) }),
+    facts,
+  }),
+  z.object({
     stage: z.literal("chat"),
     idea,
     title,
@@ -147,7 +195,7 @@ export const NexRequestSchema = z.discriminatedUnion("stage", [
 export type NexRequest = z.infer<typeof NexRequestSchema>;
 export type Stage = NexRequest["stage"];
 
-export type StageResult = SplitResult | AskResult | PlanResult | StackResult | ChatResult;
+export type StageResult = SplitResult | AskResult | PlanResult | StackResult | ChatResult | ReportResult;
 
 /** What the /api/nex stream sends, one JSON object per line. */
 export type NexEvent =

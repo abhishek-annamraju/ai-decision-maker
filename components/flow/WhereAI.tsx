@@ -4,7 +4,7 @@ import { useState } from "react";
 import { clsx } from "clsx";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
-import { DecisionCard, DecisionGrid, LevelBadge, WhyPanel } from "@/components/flow/DecisionCard";
+import { DecisionCard, DecisionGrid, FactorTags, LevelBadge, WhyPanel } from "@/components/flow/DecisionCard";
 import { LevelMix } from "@/components/flow/LevelMix";
 import { Sources } from "@/components/flow/Sources";
 import { cardContext } from "@/lib/flow/context";
@@ -50,8 +50,8 @@ export function WhereAI({
     <section aria-labelledby="fit-title" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       <header className="grid grid-cols-[minmax(0,1fr)] items-end gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Step 4 of 5 · Where AI fits</p>
-          <h2 id="fit-title" className="mt-1 text-balance font-display text-xl font-semibold leading-tight sm:text-2xl">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Step 4 of 6 · Where AI fits</p>
+          <h2 id="fit-title" className="mt-1 text-balance font-display text-lg font-semibold leading-tight sm:text-xl">
             {ai === 0 ? "No step needs a model." : `${ai} of ${steps.length} steps need a model.`}{" "}
             <span className="marker">{ai === 0 ? "The cheapest AI is none." : "Open a card to see why, or change it."}</span>
           </h2>
@@ -79,6 +79,7 @@ export function WhereAI({
               line={p.example ? `e.g. ${p.example}` : step.detail}
               tag={level === p.level ? p.tag : LEVELS[level].does}
               changed={level !== p.level ? (changes[`plan:${i}`] ?? `Nex recommended ${LEVELS[p.level].name}`) : undefined}
+              chips={<FactorTags factors={p.factors} limit={3} />}
               open={open === i}
               onToggle={() => setOpen(open === i ? null : i)}
               ask={{
@@ -93,6 +94,20 @@ export function WhereAI({
               <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
                 <div className="grid content-start gap-3">
                   {step.detail && <p className="text-sm text-muted">{step.detail}</p>}
+                  {p.factors.length > 0 && (
+                    <div>
+                      <p className="mb-1.5 text-xs font-semibold uppercase tracking-wider text-muted">Decision factors</p>
+                      <FactorTags factors={p.factors} />
+                      <p className="mt-1.5 flex flex-wrap gap-x-3 text-[0.7rem] text-muted">
+                        <span className="inline-flex items-center gap-1">
+                          <Icon name="chat" size={10} className="text-accent" /> From your answers
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <Icon name="gear" size={10} /> From the work itself
+                        </span>
+                      </p>
+                    </div>
+                  )}
                   <WhyPanel level={p.level} title={`Why Nex picks ${LEVELS[p.level].phrase}`}>
                     {p.why}
                     {p.personChecks && (

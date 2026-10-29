@@ -35,7 +35,7 @@ export function SubSteps({
     <section aria-labelledby="steps-title" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       <header className="grid grid-cols-[minmax(0,1fr)] items-center gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-accent">Step 2 of 5</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-accent">Step 2 of 6</p>
           <h2 id="steps-title" className="mt-1 text-balance font-display text-xl font-semibold leading-tight sm:text-2xl">
             Break it into sub-steps
           </h2>

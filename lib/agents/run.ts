@@ -4,6 +4,7 @@ import { guide, guideOpening } from "@/lib/agents/guide";
 import { planner, plannerMessage } from "@/lib/agents/planner";
 import type { AgentSpec } from "@/lib/agents/prompt";
 import { questioner, questionerMessage } from "@/lib/agents/questioner";
+import { reporter, reporterMessage } from "@/lib/agents/reporter";
 import { researcher, researchMessage } from "@/lib/agents/researcher";
 import { splitter, splitterMessage } from "@/lib/agents/splitter";
 import { SINGLE_CHOICE_LEVERS, budgetCapOf, budgetTextOf, factLines, mistakesAreSerious, volumeOf, type Question } from "@/lib/flow/questions";
@@ -12,7 +13,7 @@ import { usesModel } from "@/lib/levels";
 import { redactPII } from "@/lib/pii";
 
 /** The agents in the order the journey meets them. */
-export const AGENTS = [splitter, questioner, researcher, planner, architect, guide] as const;
+export const AGENTS = [splitter, questioner, researcher, planner, architect, guide, reporter] as const;
 
 /**
  * The model calls are injected, so tests and the fixture mode drive exactly the same orchestration as
@@ -123,7 +124,7 @@ export function cleanQuestions(questions: Question[]): Question[] {
 
 const projectText = (idea: string, title: string) => `Title: ${title || "(none)"}\nIdea: ${idea}`;
 
-/** Runs one stage of the journey: split (step 2), ask (step 3), plan (step 4), stack (step 5) or an Ask Nex chat. */
+/** Runs one stage of the journey: split (step 2), ask (step 3), plan (step 4), stack (step 5), report (step 6) or an Ask Nex chat. */
 export async function runStage(
   req: NexRequest,
   callers: Callers,
@@ -158,6 +159,23 @@ export async function runStage(
     return { result: scrub({ reply: output.reply.trim(), change: clean }), model };
   }
 
+  if (req.stage === "report") {
+    const facts = req.facts.map((f) => ({ ...f, question: redactPII(f.question), answer: redactPII(f.answer) }));
+    const steps = req.steps.map((s) => ({ ...s, name: redactPII(s.name) }));
+    const { output, model } = await structured(callers, reporter, reporterMessage(project, steps, req.totals, factLines(facts)));
+    if (output.dimensions.length === 0) throw new AgentError("failed", "The reporter agent didn’t compare anything. Please try again.");
+    return {
+      result: scrub({
+        headline: output.headline,
+        summary: output.summary,
+        dimensions: output.dimensions.slice(0, 8),
+        hastyRisks: output.hastyRisks.slice(0, 3),
+        nextSteps: output.nextSteps.slice(0, 4),
+      }),
+      model,
+    };
+  }
+
   const steps = req.steps.map((s) => ({ name: redactPII(s.name), detail: redactPII(s.detail) }));
 
   if (req.stage === "ask") {
@@ -187,7 +205,8 @@ export async function runStage(
       const p = byIndex.get(i)!;
       // The planner's own guardrail, enforced: when mistakes are serious, a person checks every AI result.
       const alternatives = p.alternatives.filter((a, k, all) => a.level !== p.level && all.findIndex((b) => b.level === a.level) === k).slice(0, 2);
-      return { level: p.level, why: p.why, personChecks: p.personChecks || (serious && usesModel(p.level)), tag: p.tag, example: p.example, icon: p.icon, alternatives };
+      const factors = p.factors.filter((f) => f.label.trim()).slice(0, 4);
+      return { level: p.level, why: p.why, personChecks: p.personChecks || (serious && usesModel(p.level)), tag: p.tag, example: p.example, icon: p.icon, alternatives, factors };
     });
     return { result: scrub({ steps: planned, summary: output.summary, answersSummary: output.answersSummary, sources: uniqueSources(research.sources) }), model };
   }

@@ -6,7 +6,8 @@ import { buildSystemPrompt, SHARED_GUARDRAILS } from "@/lib/agents/prompt";
 import { AGENTS, AgentError, cleanQuestions, runStage, type Callers } from "@/lib/agents/run";
 import type { Fact, Question } from "@/lib/flow/questions";
 import { QuestionerSchema } from "@/lib/agents/questioner";
-import type { AskResult, ChatResult, NexEvent, PlanResult, SplitResult, StackResult } from "@/lib/flow/schema";
+import type { AskResult, ChatResult, NexEvent, PlanResult, ReportResult, SplitResult, StackResult } from "@/lib/flow/schema";
+import { REPORT_DIMENSIONS } from "@/lib/agents/reporter";
 
 const IDEA = "Answer RFP and security questionnaires faster";
 const quick = fixtureCallers(0);
@@ -132,8 +133,8 @@ describe("stages", () => {
       structured: async () => ({
         output: {
           steps: [
-            { index: 0, level: "llm", why: "w", personChecks: false, tag: "t", example: "e", icon: "edit", alternatives: [{ level: "llm", tradeoff: "same" }, { level: "ml", tradeoff: "cheaper" }] },
-            { index: 1, level: "none", why: "w", personChecks: false, tag: "t", example: "e", icon: "quality", alternatives: [] },
+            { index: 0, level: "llm", why: "w", personChecks: false, tag: "t", example: "e", icon: "edit", alternatives: [{ level: "llm", tradeoff: "same" }, { level: "ml", tradeoff: "cheaper" }], factors: ["a", "b", "c", "d", "e"].map((label) => ({ label, from: "task" as const })) },
+            { index: 1, level: "none", why: "w", personChecks: false, tag: "t", example: "e", icon: "quality", alternatives: [], factors: [{ label: "Needs sign-off", from: "task" as const }] },
           ],
           summary: "s",
           answersSummary: "a",
@@ -147,6 +148,9 @@ describe("stages", () => {
     expect(plan.steps.map((s) => s.personChecks)).toEqual([true, false]);
     // An alternative that repeats the chosen level is dropped.
     expect(plan.steps[0].alternatives.map((a) => a.level)).toEqual(["ml"]);
+    // At most four decision factors per step.
+    expect(plan.steps[0].factors).toHaveLength(4);
+    expect(plan.steps[1].factors[0].label).toBe("Needs sign-off");
   });
 
   it("plan: fails cleanly when the planner skips a step", async () => {
@@ -178,6 +182,8 @@ describe("stages", () => {
       expect(it.options[it.recommended]).toBeDefined();
     }
     expect(stack.items[2].options.map((o) => o.model)).toContain("GPT-5 mini");
+    // Every step also says what “AI everywhere” would use, for the report.
+    for (const it of stack.items) expect(it.hasty.model).toBeTruthy();
   });
 
   it("chat: streams Nex's reply about a card, with the card sent as data", async () => {
@@ -209,6 +215,24 @@ describe("stages", () => {
     const stack = (await ask("stack")).result as ChatResult;
     expect(stack.change?.level).toBeNull();
     expect(stack.change?.tool?.model).toBe("GPT-5 mini");
+  });
+
+  it("report: compares the two approaches on every dimension, in words only", async () => {
+    const { result } = await runStage(
+      {
+        stage: "report",
+        idea: IDEA,
+        title: "t",
+        steps: [{ name: "Draft", level: "llm", tool: "Claude Haiku 4.5", monthly: 22.5, hastyTool: "GPT-5", hastyMonthly: 81 }],
+        totals: { nex: 197.5, hasty: 256, budget: "$500 to $2,000" },
+        facts: [],
+      },
+      quick,
+      () => {}
+    );
+    const report = result as ReportResult;
+    expect(report.dimensions.map((d) => d.name)).toEqual(REPORT_DIMENSIONS);
+    expect(report.nextSteps.length).toBeGreaterThan(0);
   });
 
   it("scrubs personal details from the idea before any agent sees it", async () => {

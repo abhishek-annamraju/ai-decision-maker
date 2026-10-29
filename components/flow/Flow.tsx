@@ -10,12 +10,14 @@ import { Mission } from "@/components/flow/Mission";
 import { Questions } from "@/components/flow/Questions";
 import { Stepper } from "@/components/flow/Stepper";
 import { SubSteps } from "@/components/flow/SubSteps";
+import { Report } from "@/components/flow/Report";
 import { TechStack } from "@/components/flow/TechStack";
 import { WhereAI } from "@/components/flow/WhereAI";
 import { Working } from "@/components/flow/Working";
 import { FIXTURE_MODEL } from "@/lib/agents/fixture";
 import { budgetCapOf, budgetTextOf, firstUnanswered } from "@/lib/flow/questions";
-import type { AskResult, NexEvent, PlanResult, SplitResult, StackResult } from "@/lib/flow/schema";
+import { chosenOption, hastyCost, stackCost } from "@/lib/flow/cost";
+import type { AskResult, NexEvent, PlanResult, ReportResult, SplitResult, StackResult } from "@/lib/flow/schema";
 import {
   chosenSteps,
   newSession,
@@ -36,7 +38,9 @@ import { useHasMounted } from "@/lib/useHasMounted";
 
 type Failure = Extract<NexEvent, { type: "error" }>;
 
-const ORDER: FlowStep[] = ["steps", "questions", "plan", "stack"];
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+const ORDER: FlowStep[] = ["steps", "questions", "plan", "stack", "report"];
 /** Stepper index of a flow step; index 0 is the idea itself. */
 const indexOf = (at: FlowStep) => ORDER.indexOf(at) + 1;
 
@@ -78,7 +82,7 @@ export function Flow({ idea }: { idea: string }) {
   };
 
   const at = session?.at ?? "steps";
-  const furthest = session ? Math.max(indexOf(at), session.plan ? 3 : 0, session.stack ? 4 : 0) : 0;
+  const furthest = session ? Math.max(indexOf(at), session.plan ? 3 : 0, session.stack ? 4 : 0, session.report ? 5 : 0) : 0;
   const steps = session ? chosenSteps(session) : [];
   const names = steps.map((s) => s.name);
   const stepsIn = steps.map(({ name, detail }) => ({ name, detail }));
@@ -171,7 +175,7 @@ export function Flow({ idea }: { idea: string }) {
         onError={setFailure}
       />
     );
-  } else {
+  } else if (at === "stack") {
     body = (
       <TechStack
         idea={idea}
@@ -188,12 +192,54 @@ export function Flow({ idea }: { idea: string }) {
         budgetLabel={budgetTextOf(facts) || "not given"}
         cap={budgetCapOf(facts)}
         markdown={() => planMarkdown(idea, session)}
+        onReport={() => go("report")}
+      />
+    );
+  } else if (!session.report) {
+    // The report compares the stack as it stands with AI everywhere; the page computes the money.
+    const stack = session.stack;
+    const nex = stackCost(stack, session.toolPicks);
+    const hasty = hastyCost(stack);
+    body = (
+      <Working
+        key={`report-${attempt}`}
+        request={{
+          stage: "report",
+          idea,
+          title: session.title,
+          steps: stack.items.map((it, i) => ({
+            name: names[it.index],
+            level: levels[it.index],
+            tool: chosenOption(it, session.toolPicks[it.index]).model,
+            monthly: round2(nex.items[i]),
+            hastyTool: it.hasty.model,
+            hastyMonthly: round2(hasty.items[i]),
+          })),
+          totals: { nex: round2(nex.total), hasty: round2(hasty.total), budget: budgetTextOf(facts) || "Not given" },
+          facts,
+        }}
+        onDone={(e) => update((s) => ({ ...s, report: e.result as ReportResult }))}
+        onError={setFailure}
+      />
+    );
+  } else {
+    body = (
+      <Report
+        steps={stepsIn}
+        levels={levels}
+        stack={session.stack}
+        picks={session.toolPicks}
+        report={session.report}
+        budgetLabel={budgetTextOf(facts) || "not given"}
+        cap={budgetCapOf(facts)}
+        markdown={() => planMarkdown(idea, session)}
+        onBack={() => go("stack")}
       />
     );
   }
 
   // Beside every step once the idea is split: the running summary of how the plan has evolved.
-  const emotion = at === "stack" ? "star" : at === "plan" ? "idea" : at === "questions" ? "listen" : "nerd";
+  const emotion = at === "report" || at === "stack" ? "star" : at === "plan" ? "idea" : at === "questions" ? "listen" : "nerd";
 
   return (
     <div className="mx-auto mt-1 grid w-full grid-cols-[minmax(0,1fr)] gap-4">

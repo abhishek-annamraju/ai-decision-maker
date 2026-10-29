@@ -5,13 +5,13 @@ import Link from "next/link";
 import { clsx } from "clsx";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
-import { DecisionCard, DecisionGrid, WhyPanel } from "@/components/flow/DecisionCard";
+import { DecisionCard, DecisionGrid, ToolBadge, WhyPanel } from "@/components/flow/DecisionCard";
 import { Sources } from "@/components/flow/Sources";
 import { cardContext } from "@/lib/flow/context";
 import { budgetFit, chosenIndex, exactUsd, optionMonthly, stackCost, usd } from "@/lib/flow/cost";
 import type { Fact } from "@/lib/flow/questions";
 import type { ChatChange, PlanResult, StackOption, StackResult } from "@/lib/flow/schema";
-import type { Level } from "@/lib/levels";
+import { LEVELS, type Level } from "@/lib/levels";
 import { LEVEL_CLASSES } from "@/lib/theme";
 
 const STARTERS = ["Why this tool?", "Can we make it cheaper?", "Switch to another provider"];
@@ -45,6 +45,7 @@ export function TechStack({
   facts,
   budgetLabel,
   cap,
+  onReport,
   onPick,
   onNewTool,
   markdown,
@@ -63,6 +64,7 @@ export function TechStack({
   onPick: (index: number, option: number) => void;
   onNewTool: (index: number, option: StackOption, note: string) => void;
   markdown: () => string;
+  onReport: () => void;
 }) {
   const [open, setOpen] = useState<number | null>(null);
   const cost = stackCost(stack, picks);
@@ -74,8 +76,8 @@ export function TechStack({
     <section aria-labelledby="stack-title" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
       <header className="grid grid-cols-[minmax(0,1fr)] items-end gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,28rem)]">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Step 5 of 5 · Tech stack</p>
-          <h2 id="stack-title" className="mt-1 text-balance font-display text-xl font-semibold leading-tight sm:text-2xl">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Step 5 of 6 · Tech stack</p>
+          <h2 id="stack-title" className="mt-1 text-balance font-display text-lg font-semibold leading-tight sm:text-xl">
             Your tech stack, <span className="marker">about {usd(cost.total)} a month.</span>
           </h2>
           <p className="mt-1 text-sm text-muted">Open a card to compare the top options or ask Nex to switch.</p>
@@ -87,7 +89,7 @@ export function TechStack({
             <h3 id="cost-title" className="text-xs font-semibold uppercase tracking-wider text-muted">
               Estimated running cost
             </h3>
-            <p className="font-mono text-2xl font-semibold tabular-nums">
+            <p className="font-mono text-xl font-semibold tabular-nums">
               {usd(cost.total)}
               <span className="text-sm font-normal text-muted"> / month</span>
             </p>
@@ -134,9 +136,9 @@ export function TechStack({
               level={level}
               icon={p.icon}
               title={step.name}
-              line={`${o.model} · ${o.hosting}`}
+              line={`${LEVELS[level].name} · runs on ${o.hosting}`}
               meta={`${usd(cost.items[i])}/mo`}
-              tag={o.kind}
+              badge={<ToolBadge level={level} name={o.model} kind={o.kind} />}
               changed={k !== it.recommended ? (changes[`stack:${it.index}`] ?? `Nex recommended ${it.options[it.recommended]?.model}`) : undefined}
               open={open === it.index}
               onToggle={() => setOpen(open === it.index ? null : it.index)}
@@ -230,7 +232,11 @@ export function TechStack({
       <Sources sources={stack.sources} />
 
       <div className="no-print flex flex-wrap items-center gap-2.5">
+        <Button onClick={onReport}>
+          <Icon name="document" size={15} /> Generate the report
+        </Button>
         <Button
+          variant="secondary"
           onClick={async () => {
             try {
               await navigator.clipboard.writeText(markdown());

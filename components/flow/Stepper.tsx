@@ -3,16 +3,16 @@
 import { clsx } from "clsx";
 import { Icon } from "@/components/ui/Icon";
 
-export const STEPS = ["Your idea", "Sub-steps", "Questions", "Where AI fits", "Tech stack"] as const;
+export const STEPS = ["Your idea", "Sub-steps", "Questions", "Where AI fits", "Tech stack", "Report"] as const;
 
 /**
- * Where the user is in the five steps, as numbered stops on a line: done stops are ticked and
+ * Where the user is in the six steps, as numbered stops on a line: done stops are ticked and
  * clickable, the current one is filled, later ones stay muted until reached.
  */
 export function Stepper({ current, furthest, onGo }: { current: number; furthest: number; onGo: (i: number) => void }) {
   return (
-    <nav aria-label="Progress">
-      <ol className="grid grid-cols-5">
+    <nav aria-label="Progress" className="no-print">
+      <ol className="grid grid-cols-6">
         {STEPS.map((label, i) => {
           const now = i === current;
           const done = !now && (i < current || i <= furthest);

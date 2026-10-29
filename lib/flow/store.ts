@@ -4,7 +4,7 @@ import { create } from "zustand";
 import type { StepIcon } from "@/components/ui/Icon";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { factsFrom, type Answer, type Answers, type Fact, type Question } from "@/lib/flow/questions";
-import type { PlanResult, SplitResult, StackOption, StackResult } from "@/lib/flow/schema";
+import type { PlanResult, ReportResult, SplitResult, StackOption, StackResult } from "@/lib/flow/schema";
 import type { Level } from "@/lib/levels";
 
 /** A sub-step the user can keep or drop. Nex's suggestions plus any the user added. */
@@ -16,7 +16,7 @@ export interface SubStep {
   custom: boolean;
 }
 
-export type FlowStep = "steps" | "questions" | "plan" | "stack";
+export type FlowStep = "steps" | "questions" | "plan" | "stack" | "report";
 
 /** One idea's journey. Plans are paid for, so they survive a refresh within the tab. */
 export interface Session {
@@ -36,6 +36,8 @@ export interface Session {
   toolPicks: Record<number, number>;
   /** Cards changed through Ask Nex ("plan:2", "stack:0"), with what changed. */
   changes: Record<string, string>;
+  /** The closing report, written from the stack as it stood; cleared when the stack changes. */
+  report: ReportResult | null;
   model: string;
   at: FlowStep;
 }
@@ -55,6 +57,7 @@ export function newSession(split: SplitResult, model: string): Session {
     stack: null,
     toolPicks: {},
     changes: {},
+    report: null,
     model,
     at: "steps",
   };
@@ -65,7 +68,7 @@ export const chosenSteps = (s: Session) => s.subSteps.filter((x) => x.chosen);
 export const sessionFacts = (s: Session): Fact[] => (s.questions ? factsFrom(s.questions, s.answers) : []);
 
 /** Everything planned downstream of the steps and answers. */
-const cleared = { plan: null, levelPicks: {}, stack: null, toolPicks: {}, changes: {} } satisfies Partial<Session>;
+const cleared = { plan: null, levelPicks: {}, stack: null, toolPicks: {}, changes: {}, report: null } satisfies Partial<Session>;
 
 /**
  * Changing the steps or answers invalidates what was planned from them. The questions are about the
@@ -86,12 +89,13 @@ export function withLevel(s: Session, index: number, level: Level, note?: string
   const changes = Object.fromEntries(Object.entries(s.changes).filter(([k]) => k.startsWith("plan:")));
   if (note) changes[`plan:${index}`] = note;
   else delete changes[`plan:${index}`];
-  return { ...s, levelPicks, stack: null, toolPicks: {}, changes };
+  return { ...s, levelPicks, stack: null, toolPicks: {}, changes, report: null };
 }
 
 /** Pick one of a step's tool options. */
 export function withToolPick(s: Session, index: number, option: number): Session {
-  return { ...s, toolPicks: { ...s.toolPicks, [index]: option } };
+  if (s.toolPicks[index] === option) return s;
+  return { ...s, toolPicks: { ...s.toolPicks, [index]: option }, report: null };
 }
 
 /** Add a tool Nex proposed in a chat as a step's option, and pick it. */
@@ -104,7 +108,13 @@ export function withNewTool(s: Session, index: number, option: StackOption, note
     picked = options.length - 1;
     return { ...it, options };
   });
-  return { ...s, stack: { ...s.stack, items }, toolPicks: { ...s.toolPicks, [index]: picked }, changes: { ...s.changes, [`stack:${index}`]: note } };
+  return {
+    ...s,
+    stack: { ...s.stack, items },
+    toolPicks: { ...s.toolPicks, [index]: picked },
+    changes: { ...s.changes, [`stack:${index}`]: note },
+    report: null,
+  };
 }
 
 export function withAnswer(s: Session, index: number, value: Answer): Session {
@@ -129,7 +139,7 @@ export const useFlowStore = create<FlowState>()(
     // Per tab: a refresh keeps the plan, a new tab starts fresh. Works the same without storage.
     {
       name: "ai-fit-check-flow",
-      version: 5,
+      version: 6,
       storage: createJSONStorage(() => sessionStorage),
       // Sessions from an older shape are simply dropped: the idea plans again.
       migrate: () => ({ sessions: {} }) as unknown as FlowState,

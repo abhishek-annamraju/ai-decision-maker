@@ -112,7 +112,7 @@ export function Mission({
         )}
       </Part>
 
-      <Part icon="idea" title="Where AI fits" status={plan ? `${ai} of ${levels.length} need a model` : undefined} reached={!!plan} onOpen={plan ? () => onStep("plan") : undefined}>
+      <Part icon="idea" title="Where AI fits" status={plan ? `${ai} of ${levels.length} use AI` : undefined} reached={!!plan} onOpen={plan ? () => onStep("plan") : undefined}>
         {plan && (
           <>
             <div className="flex h-2 gap-0.5" aria-hidden="true">
@@ -134,7 +134,7 @@ export function Mission({
         )}
       </Part>
 
-      <Part icon="chip" title="Tech stack" reached={!!cost} onOpen={cost ? () => onStep("stack") : undefined}>
+      <Part icon="chip" title="Tech stack" reached={!!cost} onOpen={cost && session.at !== "stack" ? () => onStep("stack") : undefined}>
         {cost && (
           <>
             <p className="text-xs">
@@ -149,11 +149,14 @@ export function Mission({
           </>
         )}
       </Part>
+      <Part icon="document" title="Report" reached={!!session.report} onOpen={session.report && session.at !== "report" ? () => onStep("report") : undefined}>
+        {session.report && <p className="text-xs">{session.report.headline}</p>}
+      </Part>
     </div>
   );
 
   return (
-    <aside aria-label="Summary so far" className="card-shadow relative min-w-0 overflow-hidden rounded-2xl border bg-surface/95 p-4 backdrop-blur lg:sticky lg:top-4">
+    <aside aria-label="Summary so far" className="no-print card-shadow relative min-w-0 overflow-hidden rounded-2xl border bg-surface/95 p-4 backdrop-blur lg:sticky lg:top-4">
       <span aria-hidden="true" className="ladder-strip absolute inset-x-0 top-0 h-1" />
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">

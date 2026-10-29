@@ -24,6 +24,7 @@ export const ArchitectSchema = z.object({
       index: z.number(),
       options: z.array(StackOptionSchema),
       recommended: z.number(),
+      hasty: StackOptionSchema.describe("What a team putting AI everywhere would use for this step."),
     })
   ),
   glue: z.object({
@@ -51,6 +52,7 @@ export const architect: AgentSpec<ArchitectOutput> = {
     "Prices: use the research notes. If a price is not in them, use the provider’s published list price you know and say “list price, check before buying” in priceNote. Never invent a model, service or price.",
     "Token counts are per run and should be realistic for the step (for example 2,000 input and 300 output tokens to read a one-page email). Use 0 for tokens on steps that do not use a language model, and put a per-run service price in usdPerRunOther instead. Steps with no AI usually cost 0 per run; say so rather than inventing a price.",
     "runsPerMonth is how many times this step runs a month, worked out from <volume> and the answers. A step that runs once per item inside each unit runs more (for example 30 questionnaires a month with about 150 questions each is 4,500 runs); a step that runs only for some cases runs less.",
+    "For hasty, describe what a team in a hurry to “use AI everywhere” would typically pick for the same step: a large general-purpose model or an agent even where rules, a workflow or a small model would do, with realistic cost inputs at the same volume. It is the comparison point for the report, so keep it plausible, not a caricature.",
     "Fixed costs are monthly costs that do not grow with runs (for example a vector database or a self-hosted GPU server). List at most 4, or none.",
   ],
   steps: [
@@ -63,7 +65,7 @@ export const architect: AgentSpec<ArchitectOutput> = {
   input:
     "<project>The idea and its title.</project>\n<plan>Every sub-step with its index, level and whether a person checks it.</plan>\n<answers>The user’s answers, one “Topic (Lever): question answer” per line.</answers>\n<volume>How much of the idea’s work arrives each month, in its own unit.</volume>\n<budget>The monthly budget range.</budget>\n<research>The Researcher agent’s notes.</research>",
   output:
-    'A JSON object: {"items": [{"index", "options": [{"model", "kind", "when", "hosting", "why", "runsPerMonth", "inputTokens", "outputTokens", "usdPerMillionInput", "usdPerMillionOutput", "usdPerRunOther", "priceNote"}], "recommended"}], "glue": {"pattern", "tools", "why"}, "fixedCosts": [{"item", "usdPerMonth", "why"}], "summary"}.',
+    'A JSON object: {"items": [{"index", "options": [{"model", "kind", "when", "hosting", "why", "runsPerMonth", "inputTokens", "outputTokens", "usdPerMillionInput", "usdPerMillionOutput", "usdPerRunOther", "priceNote"}], "recommended", "hasty": option}], "glue": {"pattern", "tools", "why"}, "fixedCosts": [{"item", "usdPerMonth", "why"}], "summary"}.',
   effort: "medium",
   schema: ArchitectSchema,
 };

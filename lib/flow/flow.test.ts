@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FIXTURE_QUESTIONS, FIXTURE_SPLIT } from "@/lib/agents/fixture";
-import { budgetFit, chosenOption, exactUsd, optionMonthly, stackCost, usd } from "@/lib/flow/cost";
+import { budgetFit, chosenOption, exactUsd, hastyCost, optionMonthly, stackCost, usd } from "@/lib/flow/cost";
 import { NOT_SURE, allAnswered, budgetCapOf, factLines, factsFrom, firstUnanswered, mistakesAreSerious, volumeOf } from "@/lib/flow/questions";
 import type { StackItem, StackOption } from "@/lib/flow/schema";
 import { levelOf, newSession, withAnswer, withLevel, withNewTool, withSubSteps, withToolPick, type Session } from "@/lib/flow/store";
@@ -35,10 +35,17 @@ describe("cost", () => {
   });
 
   it("costs each step's chosen option, Nex's recommendation unless the user picked another", () => {
-    const item: StackItem = { index: 0, options: [option(), option({ usdPerMillionOutput: 0, usdPerMillionInput: 0 })], recommended: 0 };
+    const item: StackItem = {
+      index: 0,
+      options: [option(), option({ usdPerMillionOutput: 0, usdPerMillionInput: 0 })],
+      recommended: 0,
+      hasty: option({ usdPerMillionInput: 10, usdPerMillionOutput: 30 }),
+    };
     const fixed = [{ item: "db", usdPerMonth: 55, why: "" }];
     expect(stackCost({ items: [item], fixedCosts: fixed }).total).toBeCloseTo(100);
     expect(stackCost({ items: [item], fixedCosts: fixed }, { 0: 1 }).total).toBeCloseTo(55);
+    // AI everywhere: 10,000 × (2,000 × $10 + 500 × $30) / 1M = $350, plus the same fixed $55.
+    expect(hastyCost({ items: [item], fixedCosts: fixed }).total).toBeCloseTo(405);
     expect(chosenOption(item, 9)).toBe(item.options[0]);
     expect(budgetFit(100, 500)).toEqual({ fits: true, share: 0.2 });
     expect(budgetFit(100, 50)?.fits).toBe(false);
@@ -109,8 +116,17 @@ describe("session", () => {
   });
 
   it("lets the user pick another level or tool, and Nex add one from a chat", () => {
-    const step = { level: "llm" as const, why: "w", personChecks: false, tag: "t", example: "e", icon: "edit" as const, alternatives: [{ level: "ml" as const, tradeoff: "cheaper" }] };
-    const item: StackItem = { index: 0, options: [option({ model: "Claude Haiku 4.5" })], recommended: 0 };
+    const step = {
+      level: "llm" as const,
+      why: "w",
+      personChecks: false,
+      tag: "t",
+      example: "e",
+      icon: "edit" as const,
+      alternatives: [{ level: "ml" as const, tradeoff: "cheaper" }],
+      factors: [],
+    };
+    const item: StackItem = { index: 0, options: [option({ model: "Claude Haiku 4.5" })], recommended: 0, hasty: option({ model: "GPT-5" }) };
     const planned: Session = {
       ...s0,
       plan: { steps: [step], summary: "", answersSummary: "", sources: [] },

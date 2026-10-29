@@ -104,7 +104,7 @@ for (const [tag, viewport] of [['desktop', { width: 1280, height: 860 }], ['mobi
   const total = () => page.locator('#cost-title + p').innerText();
   const before = await total();
   if (!/\$\d/.test(before)) fail(`no total: ${before}`);
-  if (!(await page.getByText('Review checklist in the bid tool · Your existing bid tool').isVisible())) fail('the non-AI step should have a tool too');
+  if (!(await page.locator('text=Review checklist in the bid tool >> visible=true').first().isVisible())) fail('the non-AI step should have a tool too');
   await shot('4-stack');
   await card('Draft an answer per question').click();
   await page.locator('text=/runs a month ×/ >> visible=true').first().waitFor();
@@ -112,6 +112,17 @@ for (const [tag, viewport] of [['desktop', { width: 1280, height: 860 }], ['mobi
   await page.waitForFunction((b) => document.querySelector('#cost-title + p')?.textContent !== b, before);
   await shot('4b-stack-open');
   console.log(`${tag}: ${before.replace(/\s+/g, ' ')} → ${(await total()).replace(/\s+/g, ' ')} with GPT-5 mini · ${await page.getByText(/your budget/i).first().innerText()}`);
+
+  // 6. The report: Nex's plan against AI everywhere, with the money computed by the page.
+  await page.getByRole('button', { name: 'Generate the report' }).click();
+  await page.getByRole('heading', { name: /fraction of the cost/ }).waitFor({ timeout: 15_000 });
+  for (const text of ['Running cost, per month', 'Beyond cost: management, tech and risk', 'Risks of AI everywhere', 'Next steps']) {
+    if (!(await page.getByText(text).first().isVisible())) fail(`report is missing “${text}”`);
+  }
+  const saving = await page.getByText(/Nex’s plan saves/).innerText();
+  if (!/saves \$[\d,.]+ a month \(\d+%\)/.test(saving)) fail(`no saving: ${saving}`);
+  await shot('5-report');
+  console.log(`${tag}: ${saving.split('.')[0]}`);
 
   // Going back shows the plan already paid for, without asking Nex again.
   await page.getByRole('button', { name: /Where AI fits/ }).first().click();

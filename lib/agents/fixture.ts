@@ -3,6 +3,7 @@ import type { PlannerOutput } from "@/lib/agents/planner";
 import type { QuestionerOutput } from "@/lib/agents/questioner";
 import type { ChatMessage, Callers } from "@/lib/agents/run";
 import type { GuideOutput } from "@/lib/agents/guide";
+import { REPORT_DIMENSIONS, type ReporterOutput } from "@/lib/agents/reporter";
 import type { StackOption } from "@/lib/flow/schema";
 import type { SplitterOutput } from "@/lib/agents/splitter";
 import type { StepIcon } from "@/components/ui/Icon";
@@ -164,6 +165,46 @@ const CARD: Record<Level, { tag: string; example: string; icon: StepIcon }> = {
   agent: { tag: "Plan & act", example: "Opened a ticket, attached the file and notified the owner.", icon: "gear" },
 };
 
+type Option = Omit<StackOption, "runsPerMonth">;
+const TEST = "Test data, not a real quote";
+
+const FACTORS: Record<Level, PlannerOutput["steps"][number]["factors"]> = {
+  none: [
+    { label: "Commits the company", from: "task" },
+    { label: "Lost bids are costly", from: "answers" },
+  ],
+  automation: [
+    { label: "Fixed file handling", from: "task" },
+    { label: "Same-day turnaround", from: "answers" },
+  ],
+  ml: [
+    { label: "Search past answers", from: "task" },
+    { label: "30 bids a month", from: "answers" },
+    { label: "Internal data on AWS", from: "answers" },
+  ],
+  llm: [
+    { label: "Free-text writing", from: "task" },
+    { label: "Lost bids are costly", from: "answers" },
+    { label: "Budget under $2,000", from: "answers" },
+  ],
+  agent: [{ label: "Open-ended actions", from: "task" }],
+};
+
+/** What a team putting AI everywhere would use for any step: a frontier model on every call. */
+const HASTY: Option = {
+  model: "GPT-5 (frontier model)",
+  kind: "Frontier language model",
+  when: "Every call, whatever the step.",
+  hosting: "OpenAI API, US",
+  why: "One big model for everything; no design work up front.",
+  inputTokens: 4000,
+  outputTokens: 800,
+  usdPerMillionInput: 1.25,
+  usdPerMillionOutput: 10,
+  usdPerRunOther: 0,
+  priceNote: TEST,
+};
+
 const ALTERNATIVES: Record<Level, PlannerOutput["steps"][number]["alternatives"]> = {
   none: [{ level: "automation", tradeoff: "Routes approvals automatically; a person still decides." }],
   automation: [{ level: "none", tradeoff: "Free, but someone moves every file by hand." }],
@@ -186,8 +227,6 @@ const WHY: Record<Level, string> = {
   agent: "Several open-ended actions across systems need an agent.",
 };
 
-type Option = Omit<StackOption, "runsPerMonth">;
-const TEST = "Test data, not a real quote";
 
 /** The fixture's options per level, recommended first. */
 const STACK: Record<Level, Option[]> = {
@@ -336,6 +375,7 @@ function plannerOutput(user: string): PlannerOutput {
       personChecks: levels[i] === "llm",
       ...CARD[levels[i]],
       alternatives: ALTERNATIVES[levels[i]],
+      factors: FACTORS[levels[i]],
     })),
     summary: `${ai} of ${steps.length} steps need a model. Keep a person reviewing every drafted answer before it goes out.`,
     answersSummary: "About 30 questionnaires a month of internal pricing and plans, on AWS, where a wrong answer could lose a bid.",
@@ -350,6 +390,8 @@ export function fixtureStack(steps: { index: number; level: Level }[], runs: num
       // About 150 questions per questionnaire for the per-question steps; workflows run once per questionnaire.
       options: STACK[s.level].map((o) => ({ ...o, runsPerMonth: s.level === "automation" ? runs : runs * 150 })),
       recommended: 0,
+      // AI everywhere: the frontier model runs for every question, even where a person or a rule decides.
+      hasty: { ...HASTY, runsPerMonth: runs * 150 },
     })),
     glue: {
       pattern: "A queued workflow: each questionnaire flows through the steps, then waits for review.",
@@ -365,6 +407,23 @@ function architectOutput(user: string): ArchitectOutput {
   const steps = tagged<{ index: number; level: Level }[]>(user, "plan");
   const runs = Number(user.match(/<volume>\nAbout ([\d,]+)/)?.[1].replace(/,/g, "") ?? 30);
   return fixtureStack(steps, runs);
+}
+
+/** The fixture's report, worded around whatever totals it is sent. */
+function reporterOutput(): ReporterOutput {
+  return {
+    headline: "Nex’s plan does the same job for a fraction of the cost",
+    summary:
+      "Use small models only where text is read or written, rules and a workflow elsewhere, and keep an expert signing off answers. Putting a frontier model on every step costs several times more and adds review work without better bids. (Test report.)",
+    dimensions: REPORT_DIMENSIONS.map((name, i) => ({
+      name,
+      nex: ["A fraction of the cost", "A few weeks: workflow plus two small models", "Small: prompts and a search index", "Low: people check drafts; rules are exact", "Stays in your AWS account", "Experts keep sign-off", "Swap models per step"][i],
+      hasty: ["Several times more each month", "Fastest to demo, slower to make reliable", "Large: one model doing everything", "Higher: confident errors on exact steps", "Sends all content to one provider", "Reviewers check everything", "Tied to one provider"][i],
+      better: i === 1 ? "same" : "nex",
+    })),
+    hastyRisks: ["Confident but wrong answers in exact steps like approvals", "Costs grow with every question as volume rises", "All bid content leaves your cloud for one provider"],
+    nextSteps: ["Pilot on five recent questionnaires and time the drafts", "Measure how often drafts need heavy edits", "Review cost after a month against the budget"],
+  };
 }
 
 /** Ask Nex in the fixture: explains, and proposes a change when asked to change or switch something. */
@@ -397,7 +456,9 @@ export function fixtureCallers(delayMs = 350): Callers {
               ? plannerOutput(text)
               : spec.id === "guide"
                 ? guideOutput(typeof user === "string" ? [{ role: "user", content: user }] : user)
-                : architectOutput(text);
+                : spec.id === "reporter"
+                  ? reporterOutput()
+                  : architectOutput(text);
       const json = JSON.stringify(output);
       // Stream it in a few chunks, like the real model, so live progress is exercised too.
       for (let i = 1; i <= 4; i++) {

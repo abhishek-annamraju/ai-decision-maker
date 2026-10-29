@@ -1,4 +1,4 @@
-import { chosenIndex, stackCost, usd } from "@/lib/flow/cost";
+import { chosenIndex, hastyCost, stackCost, usd } from "@/lib/flow/cost";
 import { budgetCapOf, factLines } from "@/lib/flow/questions";
 import { levelOf, sessionFacts, type Session } from "@/lib/flow/store";
 import { LEVELS } from "@/lib/levels";
@@ -41,6 +41,28 @@ export function planMarkdown(idea: string, s: Session): string {
       "",
       `**Estimated running cost:** ${usd(cost.total)} a month${cap === null ? "" : `, against a budget of up to ${usd(cap)}`}. Estimates from list prices; check before buying.`
     );
+    if (s.report) {
+      const hasty = hastyCost(s.stack);
+      out.push(
+        "",
+        "## Report: Nex’s plan against AI everywhere",
+        `**${s.report.headline}**`,
+        "",
+        s.report.summary,
+        "",
+        `Running cost: Nex’s plan ${usd(cost.total)} a month; AI everywhere ${usd(hasty.total)} a month.`,
+        "",
+        "| Area | Nex’s plan | AI everywhere | Better |",
+        "|---|---|---|---|",
+        ...s.report.dimensions.map((d) => `| ${d.name} | ${d.nex} | ${d.hasty} | ${d.better === "nex" ? "Nex’s plan" : d.better === "hasty" ? "AI everywhere" : "Same"} |`),
+        "",
+        "**Risks of AI everywhere:**",
+        ...s.report.hastyRisks.map((r) => `- ${r}`),
+        "",
+        "**Next steps:**",
+        ...s.report.nextSteps.map((n, i) => `${i + 1}. ${n}`)
+      );
+    }
     const sources = [...(s.plan?.sources ?? []), ...s.stack.sources];
     if (sources.length) out.push("", "## Sources", ...sources.map((src) => `- [${src.title}](${src.url})`));
   }

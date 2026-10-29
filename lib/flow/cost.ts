@@ -35,6 +35,16 @@ export function stackCost(stack: Pick<StackResult, "items" | "fixedCosts">, pick
 }
 
 /**
+ * The same steps built the hasty way, with AI everywhere: each step's "hasty" option, plus the same
+ * fixed costs, so the comparison is only about the choices that differ.
+ */
+export function hastyCost(stack: Pick<StackResult, "items" | "fixedCosts">): StackCost {
+  const items = stack.items.map((it) => optionMonthly(it.hasty));
+  const fixed = stack.fixedCosts.reduce((t, f) => t + safe(f.usdPerMonth), 0);
+  return { items, fixed, total: items.reduce((t, n) => t + n, 0) + fixed };
+}
+
+/**
  * Dollars for display: whole dollars from $10, cents below, and "< $0.01" for amounts under a cent,
  * so a real but tiny cost never reads as zero.
  */

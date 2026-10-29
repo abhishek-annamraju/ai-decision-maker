@@ -14,6 +14,7 @@ export const PlannerSchema = z.object({
       example: z.string().describe("At most 15 words."),
       icon: z.enum(STEP_ICONS),
       alternatives: z.array(z.object({ level: z.enum(LEVEL_IDS), tradeoff: z.string().describe("At most 14 words.") })),
+      factors: z.array(z.object({ label: z.string().describe("At most 3 words."), from: z.enum(["answers", "task"]) })),
     })
   ),
   summary: z.string().describe("At most 30 words."),
@@ -42,6 +43,7 @@ export const planner: AgentSpec<PlannerOutput> = {
     "Write tag: what this level does in this step, in at most 3 words (for example “Find & match”, “Understand & ask”, “No model needed”).",
     "Write example: one short, concrete, made-up example of what the step produces, in at most 15 words (for example a follow-up question it would ask, or the title of a ticket it would create). Never use real names or personal details.",
     `Pick icon: the one that best shows the step, from ${STEP_ICONS.join(", ")}.`,
+    "List factors: the 2 to 4 decision factors that settled this step’s level, each a tag of at most 3 words. Mark from “answers” when it comes from the user’s answers (for example “Low volume”, “Confidential data”, “Errors are costly”) and “task” when it comes from the work itself (for example “Free-text input”, “Exact matching”, “Needs sign-off”).",
     "List alternatives: up to two other levels that would also work for the step, each with its trade-off against your choice in at most 14 words (for example “Cheaper, but misses unusual layouts”). Never repeat the chosen level; leave it empty if nothing else is sensible.",
     "Write a summary of at most 30 words: how many steps need AI, which ones, and the main caution.",
     "Write answersSummary: what the user’s answers add up to for this idea (scale, data, risk, constraints), in at most 30 plain words.",
@@ -49,7 +51,7 @@ export const planner: AgentSpec<PlannerOutput> = {
   input:
     '<project>The idea and its title.</project>\n<steps>JSON: [{"index": number, "name": string, "detail": string}].</steps>\n<answers>The user’s answers, one “Topic (Lever): question answer” per line.</answers>\n<research>The Researcher agent’s notes, or “No research needed.”</research>',
   output:
-    'A JSON object: {"steps": [{"index": number, "level": "none" | "automation" | "ml" | "llm" | "agent", "why": string, "personChecks": boolean, "tag": string, "example": string, "icon": string, "alternatives": [{"level": level, "tradeoff": string}]}], "summary": string, "answersSummary": string}, one entry per step in order.',
+    'A JSON object: {"steps": [{"index": number, "level": "none" | "automation" | "ml" | "llm" | "agent", "why": string, "personChecks": boolean, "tag": string, "example": string, "icon": string, "alternatives": [{"level": level, "tradeoff": string}], "factors": [{"label": string, "from": "answers" | "task"}]}], "summary": string, "answersSummary": string}, one entry per step in order.',
   effort: "medium",
   schema: PlannerSchema,
 };

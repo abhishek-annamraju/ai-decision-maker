@@ -219,3 +219,13 @@
   -webkit-box-decoration-break: clone;
   box-decoration-break: clone;
 }
+
+/* The indeterminate sweep on Nex's loader. Only used under motion-safe. */
+@keyframes sweep {
+  from {
+    left: -35%;
+  }
+  to {
+    left: 100%;
+  }
+}
