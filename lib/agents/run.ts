@@ -1,26 +1,34 @@
 import { architect, architectMessage, type PlannedStep } from "@/lib/agents/architect";
 import { stringsFor } from "@/lib/agents/partial";
+import { guide, guideOpening } from "@/lib/agents/guide";
 import { planner, plannerMessage } from "@/lib/agents/planner";
 import type { AgentSpec } from "@/lib/agents/prompt";
 import { questioner, questionerMessage } from "@/lib/agents/questioner";
 import { researcher, researchMessage } from "@/lib/agents/researcher";
 import { splitter, splitterMessage } from "@/lib/agents/splitter";
-import { budgetCapOf, budgetTextOf, factLines, mistakesAreSerious, volumeOf, type Question } from "@/lib/flow/questions";
+import { SINGLE_CHOICE_LEVERS, budgetCapOf, budgetTextOf, factLines, mistakesAreSerious, volumeOf, type Question } from "@/lib/flow/questions";
 import { MAX_QUESTIONS, MAX_STEPS, type NexEvent, type NexRequest, type Source, type StageResult } from "@/lib/flow/schema";
 import { usesModel } from "@/lib/levels";
 import { redactPII } from "@/lib/pii";
 
 /** The agents in the order the journey meets them. */
-export const AGENTS = [splitter, questioner, researcher, planner, architect] as const;
+export const AGENTS = [splitter, questioner, researcher, planner, architect, guide] as const;
 
 /**
  * The model calls are injected, so tests and the fixture mode drive exactly the same orchestration as
  * the live model. `structured` returns output parsed against the agent's schema (null if unusable) and
- * streams text snapshots; `research` returns plain notes plus the pages its web searches found.
+ * streams text snapshots; `research` returns plain notes plus the pages its web searches found; `chat`
+ * continues a conversation in plain text, streaming each new piece.
  */
 export interface Callers {
   structured: <T>(spec: AgentSpec<T>, user: string, onText?: (snapshot: string) => void) => Promise<{ output: T | null; model: string }>;
   research: (spec: AgentSpec<string>, user: string, onSearch: (query: string) => void) => Promise<{ notes: string; sources: Source[] }>;
+  chat: (spec: AgentSpec<string>, messages: ChatMessage[], onDelta: (text: string) => void) => Promise<{ text: string; model: string }>;
+}
+
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
 }
 
 export class AgentError extends Error {
@@ -65,21 +73,26 @@ async function structured<T>(callers: Callers, spec: AgentSpec<T>, user: string,
 }
 
 /**
- * Keeps only questions the UI can ask: 2 to 4 options, one question per lever (except "other"), and
- * Nex's pick pointing at a real option.
+ * Keeps only questions the UI can ask: 2 to 4 options, one question per lever (except "other"), single
+ * choice where an answer must give one number, and Nex's pick pointing at real options.
  */
 export function cleanQuestions(questions: Question[]): Question[] {
   const seen = new Set<string>();
   return questions
     .map((q) => ({ ...q, options: q.options.slice(0, 4) }))
     .filter((q) => q.options.length >= 2 && (q.lever === "other" || (!seen.has(q.lever) && seen.add(q.lever))))
-    .map((q) => ({ ...q, suggested: Number.isInteger(q.suggested) && q.suggested >= 0 && q.suggested < q.options.length ? q.suggested : 0 }))
+    .map((q) => {
+      const multi = q.multi && !SINGLE_CHOICE_LEVERS.includes(q.lever);
+      const valid = [...new Set(q.suggested)].filter((i) => Number.isInteger(i) && i >= 0 && i < q.options.length);
+      const suggested = valid.length ? (multi ? valid.sort((a, b) => a - b) : valid.slice(0, 1)) : [0];
+      return { ...q, multi, suggested };
+    })
     .slice(0, MAX_QUESTIONS);
 }
 
 const projectText = (idea: string, title: string) => `Title: ${title || "(none)"}\nIdea: ${idea}`;
 
-/** Runs one stage of the journey: split (step 2), ask (step 3), plan (step 4) or stack (step 5). */
+/** Runs one stage of the journey: split (step 2), ask (step 3), plan (step 4), stack (step 5) or an Ask Nex chat. */
 export async function runStage(
   req: NexRequest,
   callers: Callers,
@@ -96,6 +109,17 @@ export async function runStage(
   }
 
   const project = projectText(idea, req.title);
+
+  if (req.stage === "chat") {
+    // The card is data, so it travels inside tags in the first user turn; replies are scrubbed too.
+    const messages: ChatMessage[] = req.messages.map((m, i) => ({
+      role: m.role,
+      content: i === 0 ? guideOpening(`${project}\n\n${redactPII(req.context)}`, redactPII(m.content)) : redactPII(m.content),
+    }));
+    const { text, model } = await callers.chat(guide, messages, (delta) => emit({ type: "delta", text: delta }));
+    return { result: { reply: redactPII(text.trim()) }, model };
+  }
+
   const steps = req.steps.map((s) => ({ name: redactPII(s.name), detail: redactPII(s.detail) }));
 
   if (req.stage === "ask") {
@@ -124,31 +148,17 @@ export async function runStage(
     const planned = steps.map((_, i) => {
       const p = byIndex.get(i)!;
       // The planner's own guardrail, enforced: when mistakes are serious, a person checks every AI result.
-      return { level: p.level, why: p.why, personChecks: p.personChecks || (serious && usesModel(p.level)) };
+      return { level: p.level, why: p.why, personChecks: p.personChecks || (serious && usesModel(p.level)), tag: p.tag, example: p.example, icon: p.icon };
     });
     return { result: scrub({ steps: planned, summary: output.summary, sources: uniqueSources(research.sources) }), model };
   }
 
   const plannedSteps: PlannedStep[] = req.steps.map((s, i) => ({ name: steps[i].name, level: s.level, personChecks: s.personChecks }));
-  const aiIndexes = plannedSteps.flatMap((s, i) => (usesModel(s.level) ? [i] : []));
-  if (aiIndexes.length === 0) {
-    return {
-      result: {
-        items: [],
-        glue: { pattern: "Run the steps as a simple workflow.", tools: "Your existing workflow or integration tool", why: "No step needs a model, so there is no AI to host or pay for." },
-        fixedCosts: [],
-        summary: "No step needs a model, so there is no AI to run or pay for.",
-        sources: [],
-      },
-      model: "",
-    };
-  }
-
   const research = await callers.research(
     researcher,
     researchMessage(
       `${request}\n\nLevels:\n${plannedSteps.map((s, i) => `${i + 1}. ${s.name}: ${s.level}`).join("\n")}`,
-      "Current models and list prices for the steps that need classic ML, a language model or an agent, and which of them the user’s cloud offers where the data must stay."
+      "Current models, tools and list prices for these steps (above all those that need classic ML, a language model or an agent), and which of them the user’s cloud offers where the data must stay."
     ),
     onSearch
   );
@@ -161,17 +171,15 @@ export async function runStage(
     architectMessage(
       project,
       plannedSteps,
-      aiIndexes,
       lines,
       volume ? `About ${volume.amount.toLocaleString("en-US")} ${volume.unit} a month` : "Not given: assume a typical volume for this kind of idea and say so in priceNote.",
       cap === null ? budget : `${budget} (at most $${cap.toLocaleString("en-US")} a month)`,
       research.notes
     ),
-    liveItems("model", emit, aiIndexes.length)
+    liveItems("model", emit, plannedSteps.length)
   );
-  const wanted = new Set(aiIndexes);
-  const items = output.items.filter((it, i, all) => wanted.has(it.index) && all.findIndex((o) => o.index === it.index) === i);
-  if (items.length !== aiIndexes.length) throw new AgentError("failed", "The architect agent missed a step. Please try again.");
+  const items = output.items.filter((it, i, all) => it.index >= 0 && it.index < plannedSteps.length && all.findIndex((o) => o.index === it.index) === i);
+  if (items.length !== plannedSteps.length) throw new AgentError("failed", "The architect agent missed a step. Please try again.");
   items.sort((a, b) => a.index - b.index);
   return {
     result: scrub({ items, glue: output.glue, fixedCosts: output.fixedCosts.slice(0, 4), summary: output.summary, sources: uniqueSources(research.sources) }),

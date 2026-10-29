@@ -39,7 +39,7 @@ describe("agent prompts", () => {
   });
 
   it("only lets the questioner use known levers", () => {
-    const q = { topic: "t", ask: "a", why: "w", unit: "", options: [{ label: "x", amount: null }], suggested: 0 };
+    const q = { topic: "t", ask: "a", why: "w", unit: "", options: [{ label: "x", amount: null }], multi: false, suggested: [0] };
     expect(QuestionerSchema.safeParse({ questions: [{ ...q, lever: "budget" }] }).success).toBe(true);
     expect(QuestionerSchema.safeParse({ questions: [{ ...q, lever: "vibes" }] }).success).toBe(false);
   });
@@ -77,18 +77,39 @@ describe("stages", () => {
         { label: "x", amount: null },
         { label: "y", amount: null },
       ],
-      suggested: 0,
+      multi: false,
+      suggested: [0],
       ...over,
     });
-    const cleaned = cleanQuestions([q({ suggested: 7 }), q({}), q({ lever: "data", options: [{ label: "only", amount: null }] }), q({ lever: "other" }), q({ lever: "other" })]);
+    const cleaned = cleanQuestions([q({ suggested: [7] }), q({}), q({ lever: "data", options: [{ label: "only", amount: null }] }), q({ lever: "other" }), q({ lever: "other" })]);
     expect(cleaned.map((x) => x.lever)).toEqual(["speed", "other", "other"]);
-    expect(cleaned[0].suggested).toBe(0);
+    expect(cleaned[0].suggested).toEqual([0]);
+  });
+
+  it("ask: keeps several picks only where several answers make sense", () => {
+    const base: Question = {
+      lever: "hosting",
+      topic: "t",
+      ask: "a",
+      why: "w",
+      unit: "",
+      options: [
+        { label: "AWS", amount: null },
+        { label: "Azure", amount: null },
+        { label: "GCP", amount: null },
+      ],
+      multi: true,
+      suggested: [2, 0, 0],
+    };
+    expect(cleanQuestions([base])[0]).toMatchObject({ multi: true, suggested: [0, 2] });
+    // A budget needs one number, so it is single choice whatever the agent says.
+    expect(cleanQuestions([{ ...base, lever: "budget" }])[0]).toMatchObject({ multi: false, suggested: [2] });
   });
 
   it("split: stops on an off-topic idea", async () => {
     const offTopic: Callers = {
       ...quick,
-      structured: async () => ({ output: { offTopic: true, offTopicReason: "That’s a recipe.", title: "", steps: [], guesses: {} } as never, model: "m" }),
+      structured: async () => ({ output: { offTopic: true, offTopicReason: "That’s a recipe.", title: "", steps: [] } as never, model: "m" }),
     };
     await expect(runStage({ stage: "split", idea: "Bake a lemon drizzle cake" }, offTopic, () => {})).rejects.toMatchObject({ code: "off_topic" });
   });
@@ -101,7 +122,13 @@ describe("stages", () => {
     const careless: Callers = {
       ...quick,
       structured: async () => ({
-        output: { steps: [{ index: 0, level: "llm", why: "w", personChecks: false }, { index: 1, level: "none", why: "w", personChecks: false }], summary: "s" } as never,
+        output: {
+          steps: [
+            { index: 0, level: "llm", why: "w", personChecks: false, tag: "t", example: "e", icon: "edit" },
+            { index: 1, level: "none", why: "w", personChecks: false, tag: "t", example: "e", icon: "quality" },
+          ],
+          summary: "s",
+        } as never,
         model: "m",
       }),
     };
@@ -123,7 +150,7 @@ describe("stages", () => {
     await expect(runStage({ stage: "plan", idea: IDEA, title: "t", steps, facts: [] }, skipping, () => {})).rejects.toBeInstanceOf(AgentError);
   });
 
-  it("stack: covers exactly the steps that need a model, and skips the agent when none do", async () => {
+  it("stack: covers every sub-step, AI or not", async () => {
     const steps = [
       { name: "Find past answers", detail: "", level: "ml" as const, personChecks: false },
       { name: "Approve", detail: "", level: "none" as const, personChecks: true },
@@ -131,10 +158,26 @@ describe("stages", () => {
     ];
     const volume: Fact = { lever: "scale", topic: "t", question: "q", answer: "10 to 50", amount: 30, unit: "questionnaires" };
     const { result } = await runStage({ stage: "stack", idea: IDEA, title: "t", steps, facts: [volume] }, quick, () => {});
-    expect((result as StackResult).items.map((i) => i.index)).toEqual([0, 2]);
+    expect((result as StackResult).items.map((i) => i.index)).toEqual([0, 1, 2]);
+  });
 
-    const none = await runStage({ stage: "stack", idea: IDEA, title: "t", steps: [steps[1]], facts: [] }, quick, () => {});
-    expect((none.result as StackResult).items).toEqual([]);
+  it("chat: streams Nex's reply about a card, with the card sent as data", async () => {
+    let sent = "";
+    const spy: Callers = {
+      ...quick,
+      chat: async (spec, messages, onDelta) => {
+        sent = messages[0].content;
+        return quick.chat(spec, messages, onDelta);
+      },
+    };
+    const { events, emit } = collect();
+    const { result } = await runStage(
+      { stage: "chat", idea: IDEA, title: "t", context: "Sub-step: Draft answers", messages: [{ role: "user", content: "Why a language model?" }] },
+      spy,
+      emit
+    );
+    expect(sent).toMatch(/^<card>\n[\s\S]*Sub-step: Draft answers\n<\/card>\n\nWhy a language model\?$/);
+    expect(events.filter((e) => e.type === "delta").map((e) => (e.type === "delta" ? e.text : "")).join("")).toBe((result as { reply: string }).reply);
   });
 
   it("scrubs personal details from the idea before any agent sees it", async () => {

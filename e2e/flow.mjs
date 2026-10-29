@@ -63,32 +63,47 @@ for (const [tag, viewport] of [['desktop', { width: 1280, height: 860 }], ['mobi
       continue;
     }
     const last = /Find where AI fits/.test(await next.innerText());
-    if (last) await shot('2b-answered');
+    if (last) {
+      await shot('2b-answered');
+      if (!/^6 of 7$/.test(await cards.locator('h2 span').innerText())) fail('cards should lock in as questions are answered');
+    }
     await next.click();
     if (last) break;
   }
 
-  // 4. Where AI fits
-  await page.getByRole('button', { name: /Find me the tech stack/ }).waitFor({ timeout: 15_000 });
-  if (!(await page.getByText('Summarise the buyer’s requirements').isVisible())) fail('user-added step missing from the plan');
+  // 4. Where AI fits, with a quick chat with Nex about one card.
+  const toStack = page.getByRole('button', { name: /find me the tech stack/i });
+  await toStack.waitFor({ timeout: 15_000 });
+  if (!(await page.getByRole('heading', { name: /Summarise the buyer’s requirements/ }).isVisible())) fail('user-added step missing from the plan');
   if (await page.getByText('Receive the questionnaire').count()) fail('unticked step should not be planned');
+  if (await page.getByRole('complementary', { name: 'Your answers' }).count()) fail('answer cards should not show on the plan');
   await shot('3-plan');
-  await page.getByRole('button', { name: /Find me the tech stack/ }).click();
+  await page.getByRole('button', { name: 'Ask Nex' }).first().click();
+  await page.getByRole('button', { name: 'Why this level?' }).first().click();
+  await page.getByText(/Test reply 1, not a live answer/).waitFor({ timeout: 10_000 });
+  await page.getByRole('textbox', { name: 'Ask Nex about this card' }).first().fill('Could a person do it instead?');
+  await page.getByRole('button', { name: 'Send' }).first().click();
+  await page.getByText(/Test reply 2, not a live answer/).waitFor({ timeout: 10_000 });
+  await shot('3b-chat');
+  await toStack.click();
 
   // 5. Tech stack
   await page.getByText('Estimated running cost').waitFor({ timeout: 15_000 });
   const total = await page.locator('#cost-title + p').innerText();
   if (!/\$\d/.test(total)) fail(`no total: ${total}`);
-  await page.getByText(/how we got this/).first().click();
-  await page.getByText(/runs a month ×/).first().waitFor();
+  const how = page.locator('details').filter({ hasText: 'runs a month ×' }).first();
+  await how.locator('summary').click();
+  await how.getByText(/runs a month ×/).waitFor();
+  await shot('4-stack');
+  if (!(await page.getByText('Why Review checklist in the bid tool?').isVisible())) fail('the non-AI step should have a tool too');
   await shot('4-stack');
   console.log(`${tag}: ${total.replace(/\s+/g, ' ')} · ${await page.getByText(/your budget/i).first().innerText()}`);
 
-  if (!/^7 of 7$/.test(await cards.locator('h2 span').innerText())) fail('every card should be answered');
-
   // Going back shows the plan already paid for, without asking Nex again.
   await page.getByRole('button', { name: /Where AI fits/ }).click();
-  await page.getByRole('button', { name: /Find me the tech stack/ }).waitFor({ timeout: 2_000 });
+  await page.waitForTimeout(500);
+  await shot('5-back');
+  await toStack.waitFor({ timeout: 2_000 });
   await page.close();
 }
 

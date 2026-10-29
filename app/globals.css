@@ -208,3 +208,10 @@
     scale: 1.02;
   }
 }
+
+/* A highlighter stroke under a key phrase in a heading. */
+.marker {
+  background-image: linear-gradient(transparent 62%, var(--warning-soft) 62%, var(--warning-soft) 92%, transparent 92%);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}

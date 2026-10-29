@@ -37,16 +37,22 @@ export interface Question {
    * for accuracy. Null otherwise.
    */
   options: { label: string; amount: number | null }[];
-  /** The option Nex would pick for a typical company, from domain knowledge. */
-  suggested: number;
+  /** True when more than one option can apply (for example several kinds of data). */
+  multi: boolean;
+  /** The option(s) Nex would pick for a typical company, from domain knowledge. One unless multi. */
+  suggested: number[];
 }
 
-/** The answer index meaning "Not sure". */
+/** The answer index meaning "Not sure". It is always the only choice when picked. */
 export const NOT_SURE = -1;
 export const NOT_SURE_LABEL = "Not sure";
 
-/** One entry per question: an option index, NOT_SURE, or null while unanswered. */
-export type Answers = (number | null)[];
+/** Levers that need one number from one answer, so they are always single choice. */
+export const SINGLE_CHOICE_LEVERS: LeverId[] = ["scale", "budget", "accuracy"];
+
+/** One entry per question: the chosen option indexes ([NOT_SURE] for "Not sure"), or null while unanswered. */
+export type Answer = number[];
+export type Answers = (Answer | null)[];
 
 /** A settled answer, as the planner and architect receive it. */
 export interface Fact {
@@ -58,13 +64,16 @@ export interface Fact {
   unit: string;
 }
 
-export function answerText(q: Question, a: number | null | undefined): string {
-  if (a === null || a === undefined) return "";
-  if (a === NOT_SURE) return NOT_SURE_LABEL;
-  return q.options[a]?.label ?? "";
+export function answerText(q: Question, a: Answer | null | undefined): string {
+  if (!a?.length) return "";
+  if (a.includes(NOT_SURE)) return NOT_SURE_LABEL;
+  return a
+    .map((i) => q.options[i]?.label)
+    .filter(Boolean)
+    .join(", ");
 }
 
-export const isAnswered = (a: number | null | undefined) => a !== null && a !== undefined;
+export const isAnswered = (a: Answer | null | undefined) => !!a && a.length > 0;
 
 export const allAnswered = (questions: Question[], answers: Answers) => questions.every((_, i) => isAnswered(answers[i]));
 
@@ -74,7 +83,9 @@ export function factsFrom(questions: Question[], answers: Answers): Fact[] {
   return questions.flatMap((q, i) => {
     const a = answers[i];
     if (!isAnswered(a)) return [];
-    return [{ lever: q.lever, topic: q.topic, question: q.ask, answer: answerText(q, a), amount: a === NOT_SURE ? null : (q.options[a!]?.amount ?? null), unit: q.unit }];
+    // A number only means something for a single choice.
+    const amount = a!.length === 1 && a![0] !== NOT_SURE ? (q.options[a![0]]?.amount ?? null) : null;
+    return [{ lever: q.lever, topic: q.topic, question: q.ask, answer: answerText(q, a), amount, unit: q.unit }];
   });
 }
 

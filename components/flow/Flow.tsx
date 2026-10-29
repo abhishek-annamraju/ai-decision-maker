@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { Actions, Stage } from "@/components/ui/Stage";
 import { IdeaForm } from "@/components/idea/IdeaForm";
 import { AnswerCards } from "@/components/flow/AnswerCards";
+import { Mission } from "@/components/flow/Mission";
 import { Questions } from "@/components/flow/Questions";
 import { Stepper } from "@/components/flow/Stepper";
 import { SubSteps } from "@/components/flow/SubSteps";
@@ -28,7 +29,6 @@ import {
   type Session,
 } from "@/lib/flow/store";
 import { planMarkdown } from "@/lib/flow/summary";
-import { usesModel } from "@/lib/levels";
 import { useHasMounted } from "@/lib/useHasMounted";
 
 type Failure = Extract<NexEvent, { type: "error" }>;
@@ -128,7 +128,17 @@ export function Flow({ idea }: { idea: string }) {
       />
     );
   } else if (at === "plan") {
-    body = <WhereAI names={names} plan={session.plan!} onStack={() => go("stack")} onChangeAnswers={() => toQuestion(0)} />;
+    body = (
+      <WhereAI
+        idea={idea}
+        title={session.title}
+        steps={stepsIn}
+        plan={session.plan!}
+        facts={facts}
+        onStack={() => go("stack")}
+        onChangeAnswers={() => toQuestion(0)}
+      />
+    );
   } else if (!session.plan) {
     // Answers changed after the stack was found: plan again first.
     body = (
@@ -149,7 +159,7 @@ export function Flow({ idea }: { idea: string }) {
           steps: stepsIn.map((s, i) => ({ ...s, level: plan.steps[i].level, personChecks: plan.steps[i].personChecks })),
           facts,
         }}
-        rows={names.filter((_, i) => usesModel(plan.steps[i].level))}
+        rows={names}
         onDone={(e) => update((s) => ({ ...s, stack: e.result as StackResult, model: e.model || s.model }))}
         onError={setFailure}
       />
@@ -157,9 +167,12 @@ export function Flow({ idea }: { idea: string }) {
   } else {
     body = (
       <TechStack
-        names={names}
-        levels={session.plan.steps.map((s) => s.level)}
+        idea={idea}
+        title={session.title}
+        steps={stepsIn}
+        plan={session.plan}
         stack={session.stack}
+        facts={facts}
         budgetLabel={budgetTextOf(facts) || "not given"}
         cap={budgetCapOf(facts)}
         markdown={() => planMarkdown(idea, session)}
@@ -167,18 +180,14 @@ export function Flow({ idea }: { idea: string }) {
     );
   }
 
-  // The answer cards: beside the step on wide screens, below it on phones.
-  const rail = mounted && !failure && session?.questions && at !== "steps" && (
-    <AnswerCards
-      questions={session.questions}
-      answers={session.answers}
-      current={at === "questions" ? Math.min(session.question, session.questions.length - 1) : undefined}
-      onPick={toQuestion}
-    />
-  );
+  // Beside the step: the answer cards while answering (below on phones), the mission card on the plan
+  // and the tech stack (above on phones).
+  const answering = mounted && !failure && session?.questions && at === "questions";
+  const planning = mounted && session && (at === "plan" || at === "stack") && session.questions;
+  const nexLine = at === "stack" ? session?.stack?.summary : session?.plan?.summary;
 
   return (
-    <div className="mx-auto mt-2 grid max-w-5xl grid-cols-[minmax(0,1fr)] gap-4">
+    <div className="mx-auto mt-2 grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-4">
       <Stepper current={session ? indexOf(at) : 1} furthest={furthest} onGo={(i) => go(ORDER[i - 1])} />
       <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
         <span className="text-muted">Your idea:</span>
@@ -190,10 +199,20 @@ export function Flow({ idea }: { idea: string }) {
           Change idea
         </Link>
       </p>
-      {rail ? (
+      {answering ? (
         <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
           {body}
-          {rail}
+          <AnswerCards
+            questions={session.questions!}
+            answers={session.answers}
+            current={Math.min(session.question, session.questions!.length - 1)}
+            onPick={toQuestion}
+          />
+        </div>
+      ) : planning ? (
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6">
+          <Mission title={session.title} idea={idea} line={nexLine} emotion={at === "stack" ? "star" : "search"} />
+          {body}
         </div>
       ) : (
         body

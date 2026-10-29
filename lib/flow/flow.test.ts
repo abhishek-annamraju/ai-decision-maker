@@ -3,7 +3,7 @@ import { FIXTURE_QUESTIONS, FIXTURE_SPLIT } from "@/lib/agents/fixture";
 import { budgetFit, itemMonthly, stackCost, usd } from "@/lib/flow/cost";
 import { NOT_SURE, allAnswered, budgetCapOf, factLines, factsFrom, firstUnanswered, mistakesAreSerious, volumeOf } from "@/lib/flow/questions";
 import type { StackItem } from "@/lib/flow/schema";
-import { newSession, withAnswer, withSubSteps } from "@/lib/flow/store";
+import { newSession, withAnswer, withSubSteps, type Session } from "@/lib/flow/store";
 import { planMarkdown } from "@/lib/flow/summary";
 
 const item = (over: Partial<StackItem> = {}): StackItem => ({
@@ -62,15 +62,22 @@ describe("questions and answers", () => {
   });
 
   it("treats “Not sure” and open-ended ranges as no number", () => {
-    const answers = qs.map((q) => (q.lever === "scale" ? NOT_SURE : q.lever === "budget" ? 3 : q.suggested));
+    const answers = qs.map((q) => (q.lever === "scale" ? [NOT_SURE] : q.lever === "budget" ? [3] : q.suggested));
     const facts = factsFrom(qs, answers);
     expect(volumeOf(facts)).toBeNull();
     expect(budgetCapOf(facts)).toBeNull();
     expect(facts.find((f) => f.lever === "scale")?.answer).toBe("Not sure");
   });
 
+  it("joins several answers to a multi-choice question, with no number", () => {
+    const hosting = qs.findIndex((q) => q.lever === "hosting");
+    const answers = qs.map((q, i) => (i === hosting ? [0, 1] : q.suggested));
+    const fact = factsFrom(qs, answers).find((f) => f.lever === "hosting");
+    expect(fact).toMatchObject({ answer: "AWS, Microsoft Azure", amount: null });
+  });
+
   it("knows which question still needs an answer", () => {
-    const partial = [1, null, 1];
+    const partial = [[1], null, [1]];
     expect(allAnswered(qs, partial)).toBe(false);
     expect(firstUnanswered(qs, partial)).toBe(1);
     expect(allAnswered(qs, picks)).toBe(true);
@@ -79,18 +86,18 @@ describe("questions and answers", () => {
 });
 
 describe("session", () => {
-  const s0 = { ...newSession({ title: FIXTURE_SPLIT.title, steps: FIXTURE_SPLIT.steps }, "m"), questions: FIXTURE_QUESTIONS.questions, answers: [1] };
+  const s0 = { ...newSession({ title: FIXTURE_SPLIT.title, steps: FIXTURE_SPLIT.steps }, "m"), questions: FIXTURE_QUESTIONS.questions, answers: [[1]] };
 
   it("starts with the core sub-steps chosen", () => {
     expect(s0.subSteps.filter((s) => s.chosen)).toHaveLength(FIXTURE_SPLIT.steps.filter((s) => s.core).length);
   });
 
   it("clears the plan and stack when the steps or answers change", () => {
-    const planned = { ...s0, plan: { steps: [], summary: "", sources: [] }, stack: { items: [], glue: { pattern: "", tools: "", why: "" }, fixedCosts: [], summary: "", sources: [] } };
+    const planned: Session = { ...s0, plan: { steps: [], summary: "", sources: [] }, stack: { items: [], glue: { pattern: "", tools: "", why: "" }, fixedCosts: [], summary: "", sources: [] } };
     expect(withSubSteps(planned, planned.subSteps).plan).toBeNull();
-    expect(withAnswer(planned, 0, 2).stack).toBeNull();
+    expect(withAnswer(planned, 0, [2]).stack).toBeNull();
     // Re-choosing the same answer changes nothing, and the questions survive a change of sub-steps.
-    expect(withAnswer(planned, 0, 1)).toBe(planned);
+    expect(withAnswer(planned, 0, [1])).toBe(planned);
     expect(withSubSteps(planned, planned.subSteps).questions).toBe(FIXTURE_QUESTIONS.questions);
   });
 

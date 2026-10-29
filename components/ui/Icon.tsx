@@ -28,6 +28,18 @@ const PATHS = {
   x: "M6 6l12 12M18 6L6 18",
   copy: "M8 8h11v11H8zM5 16V5h11",
   search: "M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4",
+  chat: "M4 5h16v11H9l-5 4zM8 10.5h.01M12 10.5h.01M16 10.5h.01",
+  form: "M6 3h9l4 4v14H6zM15 3v4h4M10.5 11a1.8 1.8 0 113 1.4c-.6.4-1.2.8-1.2 1.6M12.2 17h.01",
+  document: "M6 3h9l4 4v14H6zM15 3v4h4M9 12h6M9 16h6",
+  mail: "M3 6h18v12H3zM3 6l9 7 9-7",
+  chart: "M4 20V11M10 20V5M16 20v-7M2 20h20",
+  gear: "M12 9a3 3 0 100 6 3 3 0 000-6zM12 2v3M12 19v3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M2 12h3M19 12h3M4.9 19.1L7 17M17 7l2.1-2.1",
+  bell: "M6 16v-5a6 6 0 0112 0v5l2 2H4zM10 21h4",
+  upload: "M12 16V4M7 9l5-5 5 5M4 20h16",
+  calculator: "M6 3h12v18H6zM9 7h6M9 12h.01M12 12h.01M15 12h.01M9 16h.01M12 16h.01M15 16h.01",
+  calendar: "M4 6h16v15H4zM4 10h16M9 3v4M15 3v4",
+  edit: "M4 20h4L19 9l-4-4L4 16zM14 6l4 4",
+  send: "M4 12l16-8-6 16-3-7z",
   link: "M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1M14 10a4 4 0 00-5.7 0l-3 3a4 4 0 005.7 5.7l1-1",
   idea: "M9 18h6M10 21h4M12 3a6 6 0 00-3.5 10.9c.6.5 1 1.2 1 2V17h5v-1.1c0-.8.4-1.5 1-2A6 6 0 0012 3z",
 } as const;
@@ -52,3 +64,10 @@ export function Icon({ name, size = 18, ...props }: { name: IconName; size?: num
     </svg>
   );
 }
+
+/** Icons an agent may choose for a sub-step. Each names a path above. */
+export const STEP_ICONS = [
+  "chat", "form", "search", "document", "data", "mail", "quality", "people", "chart",
+  "gear", "bell", "link", "upload", "lock", "calculator", "calendar", "edit", "send",
+] as const satisfies readonly IconName[];
+export type StepIcon = (typeof STEP_ICONS)[number];

@@ -2,7 +2,7 @@
 
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
-import { factsFrom, type Answers, type Fact, type Question } from "@/lib/flow/questions";
+import { factsFrom, type Answer, type Answers, type Fact, type Question } from "@/lib/flow/questions";
 import type { PlanResult, SplitResult, StackResult } from "@/lib/flow/schema";
 
 /** A sub-step the user can keep or drop. Nex's suggestions plus any the user added. */
@@ -57,8 +57,9 @@ export function withSubSteps(s: Session, subSteps: SubStep[]): Session {
   return { ...s, subSteps, plan: null, stack: null };
 }
 
-export function withAnswer(s: Session, index: number, value: number): Session {
-  if (s.answers[index] === value) return s;
+export function withAnswer(s: Session, index: number, value: Answer): Session {
+  const before = s.answers[index];
+  if (before && before.length === value.length && before.every((v, i) => v === value[i])) return s;
   const answers = [...s.answers];
   answers[index] = value;
   return { ...s, answers, plan: null, stack: null };
@@ -78,7 +79,7 @@ export const useFlowStore = create<FlowState>()(
     // Per tab: a refresh keeps the plan, a new tab starts fresh. Works the same without storage.
     {
       name: "ai-fit-check-flow",
-      version: 2,
+      version: 3,
       storage: createJSONStorage(() => sessionStorage),
       // Sessions from an older shape are simply dropped: the idea plans again.
       migrate: () => ({ sessions: {} }) as unknown as FlowState,

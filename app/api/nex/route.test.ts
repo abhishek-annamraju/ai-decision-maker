@@ -88,7 +88,8 @@ describe("POST /api/nex", () => {
     );
     expect(stackEv.some((e) => e.type === "search")).toBe(true);
     const stack = done<StackResult>(stackEv);
-    expect(stack.items.map((it) => it.index)).toEqual(plan.steps.flatMap((s, i) => (["ml", "llm", "agent"].includes(s.level) ? [i] : [])));
+    // Every sub-step gets a tool, AI or not.
+    expect(stack.items.map((it) => it.index)).toEqual(steps.map((_, i) => i));
   });
 
   it("rate-limits a visitor after a burst", async () => {

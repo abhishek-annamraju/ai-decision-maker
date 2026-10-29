@@ -7,29 +7,16 @@ import { Icon } from "@/components/ui/Icon";
 import { Stage } from "@/components/ui/Stage";
 import { LevelPill } from "@/components/flow/LevelPill";
 import type { NexEvent, NexRequest } from "@/lib/flow/schema";
+import { askNex } from "@/lib/flow/stream";
 import { isLevel } from "@/lib/levels";
 import type { NexMoment } from "@/lib/nex";
 
 type Done = Extract<NexEvent, { type: "done" }>;
 type Failure = Extract<NexEvent, { type: "error" }>;
 
-/** Reads the route's stream: one JSON event per line. */
-async function* readEvents(res: Response): AsyncGenerator<NexEvent> {
-  const reader = res.body!.getReader();
-  const decoder = new TextDecoder();
-  let buffer = "";
-  for (;;) {
-    const { value, done } = await reader.read();
-    buffer += decoder.decode(value, { stream: !done });
-    const lines = buffer.split("\n");
-    buffer = lines.pop() ?? "";
-    for (const line of lines) if (line.trim()) yield JSON.parse(line);
-    if (done) break;
-  }
-  if (buffer.trim()) yield JSON.parse(buffer);
-}
+type StageRequest = Exclude<NexRequest, { stage: "chat" }>;
 
-const LINES: Record<NexRequest["stage"], NexMoment> = {
+const LINES: Record<StageRequest["stage"], NexMoment> = {
   split: { emotion: "nerd", line: "Splitting your idea into sub-steps…" },
   ask: { emotion: "listen", line: "Writing a few questions for your idea…" },
   plan: { emotion: "think", line: "Working out where AI fits, step by step…" },
@@ -47,7 +34,7 @@ export function Working({
   onDone,
   onError,
 }: {
-  request: NexRequest;
+  request: StageRequest;
   rows?: string[];
   onDone: (event: Done) => void;
   onError: (event: Failure) => void;
@@ -64,31 +51,16 @@ export function Working({
   // The request is fixed for this component's life; the parent remounts it (key) to retry.
   useEffect(() => {
     const controller = new AbortController();
-    (async () => {
-      try {
-        const res = await fetch("/api/nex", {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify(request),
-          signal: controller.signal,
-        });
-        if (!res.ok || !res.body) {
-          const err = await res.json().catch(() => null);
-          onError({ type: "error", code: err?.code ?? "failed", message: err?.message ?? "Something went wrong. Please try again." });
-          return;
-        }
-        for await (const event of readEvents(res)) {
-          if (event.type === "search") setSearches((s) => [...s, event.query]);
-          else if (event.type === "item") setItems((s) => Object.assign([...s], { [event.index]: event.label }));
-          else if (event.type === "done") onDone(event);
-          else onError(event);
-        }
-      } catch {
-        if (!controller.signal.aborted) {
-          onError({ type: "error", code: "failed", message: "Couldn’t reach the server. Check your connection and try again." });
-        }
-      }
-    })();
+    askNex(
+      request,
+      (event) => {
+        if (event.type === "search") setSearches((s) => [...s, event.query]);
+        else if (event.type === "item") setItems((s) => Object.assign([...s], { [event.index]: event.label }));
+        else if (event.type === "done") onDone(event);
+        else if (event.type === "error") onError(event);
+      },
+      controller.signal
+    );
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);

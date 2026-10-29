@@ -13,16 +13,17 @@ export const maxDuration = 300;
 
 // Per-visitor rate limit. In memory, so it is per server instance: a guard against accidental loops and
 // casual abuse, not a billing control. Set a spend limit on the Anthropic Console as the real cap.
-// One idea end to end is four requests (split, ask, plan, stack).
+// One idea end to end is four requests (split, ask, plan, stack); Ask Nex chats have their own bucket.
 const WINDOW_MS = 10 * 60_000;
-const LIMIT = 32;
+const LIMITS = { plan: 32, chat: 40 };
 const hits = new Map<string, number[]>();
 
-function rateLimited(ip: string): boolean {
+function rateLimited(ip: string, bucket: keyof typeof LIMITS): boolean {
+  const key = `${bucket}:${ip}`;
   const now = Date.now();
-  const recent = (hits.get(ip) ?? []).filter((t) => now - t < WINDOW_MS);
-  if (recent.length >= LIMIT) return true;
-  hits.set(ip, [...recent, now]);
+  const recent = (hits.get(key) ?? []).filter((t) => now - t < WINDOW_MS);
+  if (recent.length >= LIMITS[bucket]) return true;
+  hits.set(key, [...recent, now]);
   return false;
 }
 
@@ -107,6 +108,23 @@ const claudeCallers: Callers = {
       .trim();
     return { notes: notes || "No research needed.", sources: sourcesOf(content, notes) };
   },
+
+  /** Ask Nex: a short plain-text reply, streamed as it is written. */
+  async chat(spec, messages, onDelta) {
+    const stream = getClaudeClient().beta.messages.stream({
+      model: IDEA_MODEL,
+      max_tokens: 1000,
+      ...fallbacks(IDEA_MODEL),
+      output_config: { effort: spec.effort },
+      system: buildSystemPrompt(spec),
+      messages,
+    });
+    stream.on("text", (delta) => onDelta(delta));
+    const final = await stream.finalMessage();
+    checkStop(final.stop_reason);
+    const text = final.content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
+    return { text, model: final.model };
+  },
 };
 
 export async function POST(request: Request) {
@@ -128,7 +146,7 @@ export async function POST(request: Request) {
   }
 
   const ip = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() || "local";
-  if (rateLimited(ip)) {
+  if (rateLimited(ip, parsed.data.stage === "chat" ? "chat" : "plan")) {
     return fail(429, { type: "error", code: "rate_limited", message: "That’s a lot of planning in a short time. Try again in a few minutes." });
   }
 

@@ -1,75 +1,96 @@
 "use client";
 
-import { NexSays } from "@/components/nex/Nex";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
-import { Actions, Stage } from "@/components/ui/Stage";
 import { LevelMix } from "@/components/flow/LevelMix";
-import { LevelPill } from "@/components/flow/LevelPill";
 import { Sources } from "@/components/flow/Sources";
+import { StepCard, StepList } from "@/components/flow/StepCard";
+import { cardContext } from "@/lib/flow/context";
+import type { Fact } from "@/lib/flow/questions";
 import type { PlanResult } from "@/lib/flow/schema";
-import { usesModel } from "@/lib/levels";
+import { LEVELS, usesModel } from "@/lib/levels";
 
-/** Step 4: the level of AI for each sub-step, the reason in one line, and who checks the result. */
+const STARTERS = ["Why this level?", "Could it be simpler?", "What could go wrong?"];
+
+/**
+ * Step 4: each sub-step on the journey line with its level, why, and an example of what it produces.
+ * The heading says how many steps need a model; the legend shows the mix at a glance.
+ */
 export function WhereAI({
-  names,
+  idea,
+  title,
+  steps,
   plan,
+  facts,
   onStack,
   onChangeAnswers,
 }: {
-  names: string[];
+  idea: string;
+  title: string;
+  steps: { name: string; detail: string }[];
   plan: PlanResult;
+  facts: Fact[];
   onStack: () => void;
   onChangeAnswers: () => void;
 }) {
   const ai = plan.steps.filter((s) => usesModel(s.level)).length;
   return (
-    <Stage>
-      <NexSays
-        moment={
-          ai === 0
-            ? { emotion: "star", line: "No step needs a model. The cheapest AI is the one you never run." }
-            : { emotion: "idea", line: `${ai} of ${names.length} steps need a model. Here’s where, and why.` }
-        }
-        glow
-        className="mb-4"
-      />
+    <section aria-labelledby="fit-title" className="grid min-w-0 gap-4">
+      <header className="grid items-end gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,25rem)]">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">Step 4 of 5 · Where AI fits</p>
+          <h2 id="fit-title" className="mt-1 text-balance font-display text-2xl font-semibold leading-tight sm:text-3xl">
+            {ai === 0 ? "No step needs a model." : `${ai} of ${steps.length} steps need a model.`}{" "}
+            <span className="marker">{ai === 0 ? "The cheapest AI is none." : "Here’s where, and why."}</span>
+          </h2>
+        </div>
+        <LevelMix levels={plan.steps.map((s) => s.level)} />
+      </header>
 
-      <LevelMix levels={plan.steps.map((s) => s.level)} />
-
-      <ol className="mt-4 grid gap-2">
-        {names.map((name, i) => {
+      <StepList label="Sub-steps and their level of AI">
+        {steps.map((step, i) => {
           const p = plan.steps[i];
           return (
-            <li key={`${i}-${name}`} className="rounded-xl border bg-surface px-3 py-2.5">
-              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                <span className="text-sm font-semibold">{name}</span>
-                <LevelPill level={p.level} />
-              </div>
-              <p className="mt-1 text-sm text-muted">{p.why}</p>
+            <StepCard
+              key={`${i}-${step.name}`}
+              n={i + 1}
+              level={p.level}
+              icon={p.icon}
+              title={step.name}
+              detail={step.detail}
+              tag={p.tag}
+              whyTitle={`Why ${LEVELS[p.level].phrase}?`}
+              why={p.why}
+              aside={
+                p.example ? (
+                  <figure className="m-0 rounded-xl border bg-background/70 p-3">
+                    <figcaption className="text-xs font-semibold uppercase tracking-wider text-muted">Example</figcaption>
+                    <p className="mt-1 text-sm">{p.example}</p>
+                  </figure>
+                ) : null
+              }
+              ask={{ idea, title, context: cardContext(step, p, facts), starters: STARTERS }}
+            >
               {p.personChecks && (
-                <p className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-warning">
+                <p className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-warning">
                   <Icon name="people" size={13} /> A person checks this
                 </p>
               )}
-            </li>
+            </StepCard>
           );
         })}
-      </ol>
+      </StepList>
 
-      <p className="mt-4 text-sm">{plan.summary}</p>
       <Sources sources={plan.sources} />
 
-      <Actions>
-        {ai > 0 && (
-          <Button onClick={onStack}>
-            Find me the tech stack <Icon name="arrow" size={15} />
-          </Button>
-        )}
+      <div className="no-print flex flex-wrap items-center justify-between gap-2.5">
         <Button variant="secondary" onClick={onChangeAnswers}>
-          Change my answers
+          <Icon name="back" size={15} /> Change my answers
         </Button>
-      </Actions>
-    </Stage>
+        <Button onClick={onStack}>
+          Next: find me the tech stack <Icon name="arrow" size={15} />
+        </Button>
+      </div>
+    </section>
   );
 }

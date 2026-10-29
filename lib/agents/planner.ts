@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { LADDER, tag, type AgentSpec } from "@/lib/agents/prompt";
+import { STEP_ICONS } from "@/components/ui/Icon";
 import { LEVEL_IDS } from "@/lib/levels";
 
 export const PlannerSchema = z.object({
@@ -9,6 +10,9 @@ export const PlannerSchema = z.object({
       level: z.enum(LEVEL_IDS),
       why: z.string().describe("At most 18 words."),
       personChecks: z.boolean(),
+      tag: z.string().describe("At most 3 words, e.g. “Find & match”."),
+      example: z.string().describe("At most 15 words."),
+      icon: z.enum(STEP_ICONS),
     })
   ),
   summary: z.string().describe("At most 30 words."),
@@ -33,12 +37,15 @@ export const planner: AgentSpec<PlannerOutput> = {
     "For each step, test the levels from the bottom and stop at the first that does the job well.",
     "Write why in at most 18 plain words, as if to a manager: what the step needs, and why this level is enough.",
     "Set personChecks to true when a person should review the step’s result before it is used.",
+    "Write tag: what this level does in this step, in at most 3 words (for example “Find & match”, “Understand & ask”, “No model needed”).",
+    "Write example: one short, concrete, made-up example of what the step produces, in at most 15 words (for example a follow-up question it would ask, or the title of a ticket it would create). Never use real names or personal details.",
+    `Pick icon: the one that best shows the step, from ${STEP_ICONS.join(", ")}.`,
     "Write a summary of at most 30 words: how many steps need AI, which ones, and the main caution.",
   ],
   input:
     '<project>The idea and its title.</project>\n<steps>JSON: [{"index": number, "name": string, "detail": string}].</steps>\n<answers>The user’s answers, one “Topic (Lever): question answer” per line.</answers>\n<research>The Researcher agent’s notes, or “No research needed.”</research>',
   output:
-    'A JSON object: {"steps": [{"index": number, "level": "none" | "automation" | "ml" | "llm" | "agent", "why": string, "personChecks": boolean}], "summary": string}, one entry per step in order.',
+    'A JSON object: {"steps": [{"index": number, "level": "none" | "automation" | "ml" | "llm" | "agent", "why": string, "personChecks": boolean, "tag": string, "example": string, "icon": string}], "summary": string}, one entry per step in order.',
   effort: "medium",
   schema: PlannerSchema,
 };

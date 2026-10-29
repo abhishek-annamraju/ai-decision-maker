@@ -3,6 +3,7 @@ import type { PlannerOutput } from "@/lib/agents/planner";
 import type { QuestionerOutput } from "@/lib/agents/questioner";
 import type { Callers } from "@/lib/agents/run";
 import type { SplitterOutput } from "@/lib/agents/splitter";
+import type { StepIcon } from "@/components/ui/Icon";
 import { usesModel, type Level } from "@/lib/levels";
 
 /**
@@ -44,7 +45,8 @@ export const FIXTURE_QUESTIONS: QuestionerOutput = {
         { label: "50 to 200", amount: 120 },
         { label: "Over 200", amount: 300 },
       ],
-      suggested: 1,
+      multi: false,
+      suggested: [1],
     },
     {
       lever: "other",
@@ -57,7 +59,8 @@ export const FIXTURE_QUESTIONS: QuestionerOutput = {
         { label: "50 to 200", amount: null },
         { label: "Over 200", amount: null },
       ],
-      suggested: 1,
+      multi: false,
+      suggested: [1],
     },
     {
       lever: "budget",
@@ -71,12 +74,13 @@ export const FIXTURE_QUESTIONS: QuestionerOutput = {
         { label: "$2,000 to $10,000", amount: 10000 },
         { label: "More than $10,000", amount: null },
       ],
-      suggested: 1,
+      multi: false,
+      suggested: [1],
     },
     {
       lever: "data",
       topic: "Bid content",
-      ask: "What is the most sensitive content in your bids?",
+      ask: "What kinds of content go into your bids?",
       why: "Sensitive content limits where AI can run.",
       unit: "",
       options: [
@@ -84,7 +88,8 @@ export const FIXTURE_QUESTIONS: QuestionerOutput = {
         { label: "Internal pricing and plans", amount: null },
         { label: "Controlled government information (CUI)", amount: null },
       ],
-      suggested: 1,
+      multi: true,
+      suggested: [1],
     },
     {
       lever: "accuracy",
@@ -97,7 +102,8 @@ export const FIXTURE_QUESTIONS: QuestionerOutput = {
         { label: "We could lose the bid", amount: 2 },
         { label: "Contract or legal exposure", amount: 3 },
       ],
-      suggested: 1,
+      multi: false,
+      suggested: [1],
     },
     {
       lever: "speed",
@@ -110,7 +116,8 @@ export const FIXTURE_QUESTIONS: QuestionerOutput = {
         { label: "The same day", amount: null },
         { label: "Within a few days", amount: null },
       ],
-      suggested: 1,
+      multi: false,
+      suggested: [1],
     },
     {
       lever: "hosting",
@@ -124,7 +131,8 @@ export const FIXTURE_QUESTIONS: QuestionerOutput = {
         { label: "Google Cloud", amount: null },
         { label: "Our own servers", amount: null },
       ],
-      suggested: 0,
+      multi: true,
+      suggested: [0],
     },
   ],
 };
@@ -138,6 +146,14 @@ export function fixtureLevel(name: string): Level {
   return "automation";
 }
 
+const CARD: Record<Level, { tag: string; example: string; icon: StepIcon }> = {
+  none: { tag: "A person decides", example: "Approved by the proposal lead, with two edits.", icon: "quality" },
+  automation: { tag: "No model needed", example: "Questionnaire saved to the bid folder and logged.", icon: "upload" },
+  ml: { tag: "Find & match", example: "3 similar approved answers found for “data encryption”.", icon: "search" },
+  llm: { tag: "Understand & write", example: "“All customer data is encrypted at rest with AES-256.”", icon: "edit" },
+  agent: { tag: "Plan & act", example: "Opened a ticket, attached the file and notified the owner.", icon: "gear" },
+};
+
 const WHY: Record<Level, string> = {
   none: "A person owns this decision; rules or a checklist support it.",
   automation: "Moving files and records between systems needs no model.",
@@ -146,7 +162,33 @@ const WHY: Record<Level, string> = {
   agent: "Several open-ended actions across systems need an agent.",
 };
 
-const STACK: Record<"ml" | "llm" | "agent", Omit<ArchitectOutput["items"][number], "index" | "runsPerMonth">> = {
+const STACK: Record<Level, Omit<ArchitectOutput["items"][number], "index" | "runsPerMonth">> = {
+  none: {
+    model: "Review checklist in the bid tool",
+    kind: "Person + checklist",
+    when: "Every answer, before it leaves the team.",
+    hosting: "Your existing bid tool",
+    why: "A named expert owns what the company commits to.",
+    inputTokens: 0,
+    outputTokens: 0,
+    usdPerMillionInput: 0,
+    usdPerMillionOutput: 0,
+    usdPerRunOther: 0,
+    priceNote: "No running cost",
+  },
+  automation: {
+    model: "AWS Step Functions + S3",
+    kind: "Workflow",
+    when: "Runs for every questionnaire that arrives.",
+    hosting: "AWS, US region",
+    why: "Moving files between systems is plumbing, not AI.",
+    inputTokens: 0,
+    outputTokens: 0,
+    usdPerMillionInput: 0,
+    usdPerMillionOutput: 0,
+    usdPerRunOther: 0.0001,
+    priceNote: "Test data, not a real quote",
+  },
   ml: {
     model: "Amazon Titan Text Embeddings V2",
     kind: "Search model",
@@ -199,19 +241,19 @@ function plannerOutput(user: string): PlannerOutput {
   const levels = steps.map((s) => fixtureLevel(s.name));
   const ai = levels.filter(usesModel).length;
   return {
-    steps: steps.map((s, i) => ({ index: s.index, level: levels[i], why: WHY[levels[i]], personChecks: levels[i] === "llm" })),
+    steps: steps.map((s, i) => ({ index: s.index, level: levels[i], why: WHY[levels[i]], personChecks: levels[i] === "llm", ...CARD[levels[i]] })),
     summary: `${ai} of ${steps.length} steps need a model. Keep a person reviewing every drafted answer before it goes out.`,
   };
 }
 
-/** The fixture's stack for the given AI steps at a monthly volume. Also drives the home page video. */
-export function fixtureStack(aiSteps: { index: number; level: Level }[], runs: number): ArchitectOutput {
+/** The fixture's stack for the given steps at a monthly volume. Also drives the home page video. */
+export function fixtureStack(steps: { index: number; level: Level }[], runs: number): ArchitectOutput {
   return {
-    items: aiSteps.map((s) => ({
+    items: steps.map((s) => ({
       index: s.index,
-      ...STACK[s.level as "ml" | "llm" | "agent"],
-      // About 150 questions per questionnaire for the per-question steps.
-      runsPerMonth: runs * 150,
+      ...STACK[s.level],
+      // About 150 questions per questionnaire for the per-question steps; workflows run once per questionnaire.
+      runsPerMonth: s.level === "automation" ? runs : runs * 150,
     })),
     glue: {
       pattern: "A queued workflow: each questionnaire flows through the steps, then waits for review.",
@@ -224,9 +266,9 @@ export function fixtureStack(aiSteps: { index: number; level: Level }[], runs: n
 }
 
 function architectOutput(user: string): ArchitectOutput {
-  const aiSteps = tagged<{ index: number; level: Level }[]>(user, "ai-steps");
+  const steps = tagged<{ index: number; level: Level }[]>(user, "plan");
   const runs = Number(user.match(/<volume>\nAbout ([\d,]+)/)?.[1].replace(/,/g, "") ?? 30);
-  return fixtureStack(aiSteps, runs);
+  return fixtureStack(steps, runs);
 }
 
 export function fixtureCallers(delayMs = 350): Callers {
@@ -254,6 +296,14 @@ export function fixtureCallers(delayMs = 350): Callers {
       if (user.includes("list prices")) onSearch("Amazon Bedrock pricing per million tokens");
       await pause();
       return { notes: "No research needed.", sources: [] };
+    },
+    async chat(_spec, messages, onDelta) {
+      const reply = `Good question. This card’s level comes from what the step has to do, not from what is fashionable. If you want it cheaper, try the level below and see what breaks first. (Test reply ${messages.filter((m) => m.role === "user").length}, not a live answer.)`;
+      for (const word of reply.split(/(?<= )/)) {
+        await new Promise((r) => setTimeout(r, Math.min(delayMs, 40)));
+        onDelta(word);
+      }
+      return { text: reply, model: FIXTURE_MODEL };
     },
   };
 }
