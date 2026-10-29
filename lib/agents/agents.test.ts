@@ -39,7 +39,7 @@ describe("agent prompts", () => {
   });
 
   it("only lets the questioner use known levers", () => {
-    const q = { topic: "t", ask: "a", why: "w", unit: "", options: [{ label: "x", amount: null }], multi: false, suggested: [0] };
+    const q = { topic: "t", icon: "form", ask: "a", why: "w", unit: "", options: [{ label: "x", amount: null }], multi: false, suggested: [0] };
     expect(QuestionerSchema.safeParse({ questions: [{ ...q, lever: "budget" }] }).success).toBe(true);
     expect(QuestionerSchema.safeParse({ questions: [{ ...q, lever: "vibes" }] }).success).toBe(false);
   });
@@ -70,6 +70,7 @@ describe("stages", () => {
     const q = (over: Partial<Question>): Question => ({
       lever: "speed",
       topic: "t",
+      icon: "calendar",
       ask: "a",
       why: "w",
       unit: "",
@@ -90,6 +91,7 @@ describe("stages", () => {
     const base: Question = {
       lever: "hosting",
       topic: "t",
+      icon: "data",
       ask: "a",
       why: "w",
       unit: "",

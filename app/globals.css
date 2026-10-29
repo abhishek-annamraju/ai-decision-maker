@@ -1,10 +1,13 @@
 @import "tailwindcss";
 
+/* Light is the interface. Dark styles apply only under an explicit .dark class, never from the OS. */
+@custom-variant dark (&:where(.dark, .dark *));
+
 /* Same token names as our other apps, so shared primitives (Card, Pill, Button) work unchanged.
    Palette follows ai-idea-validator's warm editorial look (Nex's home): paper and ink, indigo accent.
-   Light by default, dark when the OS asks for it. */
+   Light always; the dark tokens below only apply under an explicit .dark class. */
 :root {
-  color-scheme: light dark;
+  color-scheme: light;
   --background: #f7f4ee;
   --surface: #fffdf8;
   --surface-2: #f1ece3;
@@ -37,7 +40,8 @@
   --cost-2: #5a6b80;
   --cost-3: #9aa7b6;
 
-  @media (prefers-color-scheme: dark) {
+  &.dark {
+    color-scheme: dark;
     --background: #12161c;
     --surface: #1c2129;
     --surface-2: #252b35;

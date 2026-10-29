@@ -15,7 +15,7 @@ export const CHAT_CONTEXT_MAX = 2400;
 /** Step 2's result: the sub-steps Nex suggests. */
 export interface SplitResult {
   title: string;
-  steps: { name: string; detail: string; core: boolean }[];
+  steps: { name: string; detail: string; core: boolean; icon: StepIcon }[];
 }
 
 /** Step 3's questions, written for the idea, each with Nex's pick. */

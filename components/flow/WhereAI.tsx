@@ -35,8 +35,8 @@ export function WhereAI({
 }) {
   const ai = plan.steps.filter((s) => usesModel(s.level)).length;
   return (
-    <section aria-labelledby="fit-title" className="grid min-w-0 gap-4">
-      <header className="grid items-end gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,25rem)]">
+    <section aria-labelledby="fit-title" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+      <header className="grid grid-cols-[minmax(0,1fr)] items-end gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,25rem)]">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-muted">Step 4 of 5 · Where AI fits</p>
           <h2 id="fit-title" className="mt-1 text-balance font-display text-2xl font-semibold leading-tight sm:text-3xl">
@@ -63,7 +63,7 @@ export function WhereAI({
               why={p.why}
               aside={
                 p.example ? (
-                  <figure className="m-0 rounded-xl border bg-background/70 p-3">
+                  <figure className="m-0 h-full rounded-xl border bg-background/70 p-3">
                     <figcaption className="text-xs font-semibold uppercase tracking-wider text-muted">Example</figcaption>
                     <p className="mt-1 text-sm">{p.example}</p>
                   </figure>
@@ -72,7 +72,7 @@ export function WhereAI({
               ask={{ idea, title, context: cardContext(step, p, facts), starters: STARTERS }}
             >
               {p.personChecks && (
-                <p className="mt-1.5 inline-flex items-center gap-1 text-xs font-semibold text-warning">
+                <p className="inline-flex items-center gap-1 text-xs font-semibold text-warning">
                   <Icon name="people" size={13} /> A person checks this
                 </p>
               )}

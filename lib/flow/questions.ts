@@ -1,3 +1,5 @@
+import type { StepIcon } from "@/components/ui/Icon";
+
 /**
  * Step 3: the guided questions. The Questioner agent writes them for each idea, in the idea's own terms,
  * but every question sets one of a fixed set of decision levers, so later agents and the cost maths know
@@ -27,6 +29,7 @@ export interface Question {
   lever: LeverId;
   /** A short label for the answer card, e.g. "Questions per RFP". */
   topic: string;
+  icon: StepIcon;
   ask: string;
   why: string;
   /** What scale counts, e.g. "questionnaires". Empty for other levers. */
@@ -46,6 +49,9 @@ export interface Question {
 /** The answer index meaning "Not sure". It is always the only choice when picked. */
 export const NOT_SURE = -1;
 export const NOT_SURE_LABEL = "Not sure";
+
+/** Levers whose options run from least to most, so the page can draw them as growing amounts. */
+export const ORDERED_LEVERS: LeverId[] = ["scale", "budget", "accuracy"];
 
 /** Levers that need one number from one answer, so they are always single choice. */
 export const SINGLE_CHOICE_LEVERS: LeverId[] = ["scale", "budget", "accuracy"];

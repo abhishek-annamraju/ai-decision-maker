@@ -58,8 +58,8 @@ export function TechStack({
   const [copied, setCopied] = useState(false);
 
   return (
-    <section aria-labelledby="stack-title" className="grid min-w-0 gap-4">
-      <header className="grid items-end gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,25rem)]">
+    <section aria-labelledby="stack-title" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+      <header className="grid grid-cols-[minmax(0,1fr)] items-end gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,25rem)]">
         <div>
           <p className="text-xs font-semibold uppercase tracking-wider text-muted">Step 5 of 5 · Tech stack</p>
           <h2 id="stack-title" className="mt-1 text-balance font-display text-2xl font-semibold leading-tight sm:text-3xl">
@@ -118,10 +118,11 @@ export function TechStack({
               icon={p.icon}
               title={step.name}
               detail={step.detail}
+              tag={p.tag}
               whyTitle={`Why ${it.model}?`}
               why={it.why}
               aside={
-                <dl className="grid gap-2 text-sm">
+                <dl className="grid h-full gap-2 rounded-xl border bg-background/70 p-3 text-sm">
                   <div>
                     <dt className="text-xs text-muted">{p.level === "none" || p.level === "automation" ? "Tool" : "Model"}</dt>
                     <dd className="font-semibold leading-snug">
@@ -146,7 +147,7 @@ export function TechStack({
               }
               ask={{ idea, title, context: cardContext(step, p, facts, it), starters: STARTERS }}
             >
-              <dl className="mt-2 grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-xs">
+              <dl className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-xs">
                 <dt className="text-muted">Runs on</dt>
                 <dd>{it.hosting}</dd>
                 <dt className="text-muted">When</dt>

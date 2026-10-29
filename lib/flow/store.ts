@@ -1,6 +1,7 @@
 "use client";
 
 import { create } from "zustand";
+import type { StepIcon } from "@/components/ui/Icon";
 import { createJSONStorage, persist } from "zustand/middleware";
 import { factsFrom, type Answer, type Answers, type Fact, type Question } from "@/lib/flow/questions";
 import type { PlanResult, SplitResult, StackResult } from "@/lib/flow/schema";
@@ -9,6 +10,7 @@ import type { PlanResult, SplitResult, StackResult } from "@/lib/flow/schema";
 export interface SubStep {
   name: string;
   detail: string;
+  icon: StepIcon;
   chosen: boolean;
   custom: boolean;
 }
@@ -34,7 +36,7 @@ export const sessionKey = (idea: string) => idea.trim().toLowerCase().replace(/\
 export function newSession(split: SplitResult, model: string): Session {
   return {
     title: split.title,
-    subSteps: split.steps.map((s) => ({ name: s.name, detail: s.detail, chosen: s.core, custom: false })),
+    subSteps: split.steps.map((s) => ({ name: s.name, detail: s.detail, icon: s.icon, chosen: s.core, custom: false })),
     questions: null,
     answers: [],
     question: 0,
@@ -79,7 +81,7 @@ export const useFlowStore = create<FlowState>()(
     // Per tab: a refresh keeps the plan, a new tab starts fresh. Works the same without storage.
     {
       name: "ai-fit-check-flow",
-      version: 3,
+      version: 4,
       storage: createJSONStorage(() => sessionStorage),
       // Sessions from an older shape are simply dropped: the idea plans again.
       migrate: () => ({ sessions: {} }) as unknown as FlowState,

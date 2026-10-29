@@ -2,11 +2,45 @@
 
 import { useRef, useState } from "react";
 import { clsx } from "clsx";
-import { NexSays } from "@/components/nex/Nex";
 import { Button } from "@/components/ui/Button";
-import { Icon } from "@/components/ui/Icon";
-import { Stage } from "@/components/ui/Stage";
-import { NOT_SURE, NOT_SURE_LABEL, isAnswered, type Answer, type Answers, type Question } from "@/lib/flow/questions";
+import { Icon, type IconName } from "@/components/ui/Icon";
+import { NOT_SURE, NOT_SURE_LABEL, ORDERED_LEVERS, isAnswered, type Answer, type Answers, type Question } from "@/lib/flow/questions";
+
+/** Growing amounts read cool to warm: a little, some, a lot, the most. */
+const STACK_TONES = ["bg-tier-automation", "bg-accent", "bg-warning", "bg-danger"];
+
+/**
+ * A small picture beside each option. Ordered questions (volume, budget, cost of a mistake) show a
+ * stack that grows from option to option; others show the question's icon; "Not sure" shows a
+ * question mark. Decorative: the option text carries the meaning.
+ */
+function OptionArt({ q, index, on }: { q: Question; index: number; on: boolean }) {
+  if (index === NOT_SURE) return <Art icon="help" on={on} />;
+  if (ORDERED_LEVERS.includes(q.lever)) {
+    const n = q.options.length;
+    const tone = STACK_TONES[Math.min(STACK_TONES.length - 1, Math.round((index / Math.max(1, n - 1)) * (STACK_TONES.length - 1)))];
+    return (
+      <span aria-hidden="true" className="relative ml-auto h-10 w-12 shrink-0">
+        {Array.from({ length: index + 1 }, (_, k) => (
+          <span
+            key={k}
+            className={clsx("absolute h-8 w-7 rounded-md border-2 border-surface shadow-sm", tone, k < index && "opacity-60")}
+            style={{ right: `${k * 5}px`, top: `${(index - k) * 2}px` }}
+          />
+        ))}
+      </span>
+    );
+  }
+  return <Art icon={q.icon} on={on} />;
+}
+
+function Art({ icon, on }: { icon: IconName; on: boolean }) {
+  return (
+    <span aria-hidden="true" className={clsx("ml-auto grid size-11 shrink-0 place-items-center rounded-xl", on ? "bg-surface text-accent" : "bg-surface-2 text-muted")}>
+      <Icon name={icon} size={22} />
+    </span>
+  );
+}
 
 /**
  * Step 3: the questions Nex wrote for this idea, one at a time. Nex's pick is pre-selected; Next keeps
@@ -62,29 +96,25 @@ export function Questions({
   const options = [...q.options.map((o, j) => ({ value: j, label: o.label })), { value: NOT_SURE, label: NOT_SURE_LABEL }];
 
   return (
-    <Stage className="min-w-0 bg-surface/90 backdrop-blur">
-      <NexSays
-        moment={
-          pending
-            ? { emotion: "wink", line: q.multi ? "I’ve ticked what usually applies. Keep it with Next, or change it." : "My pick is marked. Keep it with Next, or choose another." }
-            : { emotion: "listen", line: "Got it. Change it any time." }
-        }
-        className="mb-4"
-      />
-
-      <fieldset key={i} className="motion-safe:animate-[rise-in_0.25s_ease-out]">
-        <legend className="mb-3">
-          <span className="text-xs font-semibold uppercase tracking-wider text-muted">
-            {i + 1} of {questions.length} · {q.topic}
+    <section className="card-shadow min-w-0 rounded-3xl border bg-surface/95 p-5 backdrop-blur sm:p-7">
+      <fieldset key={i} className="min-w-0 motion-safe:animate-[rise-in_0.25s_ease-out]">
+        <legend className="block w-full">
+          <span className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full bg-surface-2 px-3 py-1 text-xs font-semibold uppercase tracking-wider text-muted">
+              Question {i + 1} of {questions.length}
+            </span>
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold text-accent">
+              <Icon name={q.icon} size={14} /> {q.topic}
+            </span>
           </span>
-          <span className="mt-1 block font-display text-xl font-semibold leading-tight">{q.ask}</span>
-          <span className="mt-1 block text-sm text-muted">
+          <span className="mt-4 block text-balance font-display text-2xl font-semibold leading-tight sm:text-3xl">{q.ask}</span>
+          <span className="mt-2 block text-base text-muted">
             {q.why}
             {q.multi && <span className="font-semibold text-foreground"> Pick all that apply.</span>}
           </span>
         </legend>
 
-        <div className="grid gap-1.5 sm:grid-cols-2">
+        <div className="mt-5 grid gap-3 sm:grid-cols-2">
           {options.map((o) => {
             const on = selected.includes(o.value);
             const pick = q.suggested.includes(o.value);
@@ -101,10 +131,10 @@ export function Questions({
                   advance.current = setTimeout(() => go(i + 1), 280);
                 }}
                 className={clsx(
-                  "flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 text-sm transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent",
+                  "relative flex min-h-20 cursor-pointer items-center gap-3 rounded-2xl border-2 px-4 py-3 text-base transition-colors has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent",
                   on && pending && "border-dashed border-accent bg-accent-soft/50",
                   on && !pending && "border-accent bg-accent-soft font-semibold",
-                  !on && "bg-surface hover:border-accent/40",
+                  !on && "border-border bg-surface hover:border-accent/50",
                   o.value === NOT_SURE && !on && "text-muted"
                 )}
               >
@@ -119,23 +149,30 @@ export function Questions({
                 <span
                   aria-hidden="true"
                   className={clsx(
-                    "grid size-4 shrink-0 place-items-center border-2",
-                    q.multi ? "rounded-[4px]" : "rounded-full",
+                    "grid size-5 shrink-0 place-items-center border-2",
+                    q.multi ? "rounded-md" : "rounded-full",
                     on ? "border-accent" : "border-border",
                     on && q.multi && "bg-accent text-accent-contrast"
                   )}
                 >
-                  {on && (q.multi ? <Icon name="check" size={10} strokeWidth={3.5} /> : <span className="size-2 rounded-full bg-accent" />)}
+                  {on && (q.multi ? <Icon name="check" size={12} strokeWidth={3.5} /> : <span className="size-2.5 rounded-full bg-accent" />)}
                 </span>
                 <span className="min-w-0 flex-1">{o.label}</span>
-                {pick && <span className="shrink-0 text-xs font-normal text-accent">Nex’s pick</span>}
+                <OptionArt q={q} index={o.value} on={on} />
+                {pick && (
+                  <span className="absolute -top-2.5 right-3 inline-flex items-center gap-1 rounded-full bg-accent px-2 py-0.5 text-[0.7rem] font-semibold text-accent-contrast shadow-sm">
+                    <Icon name="star" size={11} /> Nex’s pick
+                  </span>
+                )}
               </label>
             );
           })}
         </div>
       </fieldset>
 
-      <div className="no-print mt-5 flex flex-wrap items-center gap-2.5">
+      {pending && <p className="mt-3 text-sm text-muted">Nex’s pick is marked from what’s typical for ideas like yours. Next keeps it.</p>}
+
+      <div className="no-print mt-6 flex flex-wrap items-center justify-between gap-2.5 border-t pt-5">
         <Button variant="secondary" onClick={() => go(i - 1)} disabled={i === 0}>
           <Icon name="back" size={15} /> Back
         </Button>
@@ -143,6 +180,6 @@ export function Questions({
           {last ? "Find where AI fits" : "Next"} <Icon name="arrow" size={15} />
         </Button>
       </div>
-    </Stage>
+    </section>
   );
 }

@@ -180,11 +180,21 @@ export function Flow({ idea }: { idea: string }) {
     );
   }
 
-  // Beside the step: the answer cards while answering (below on phones), the mission card on the plan
-  // and the tech stack (above on phones).
+  // Beside every step once the idea is split: the mission card with the journey. While answering, the
+  // answer cards sit under it on wide screens and under the question on phones.
   const answering = mounted && !failure && session?.questions && at === "questions";
-  const planning = mounted && session && (at === "plan" || at === "stack") && session.questions;
-  const nexLine = at === "stack" ? session?.stack?.summary : session?.plan?.summary;
+  const nexLine =
+    at === "stack" ? session?.stack?.summary : at === "plan" ? session?.plan?.summary : at === "steps" ? "Pick the sub-steps that apply. Fewer steps, clearer plan." : undefined;
+  const answerCards = (className: string) =>
+    answering ? (
+      <AnswerCards
+        questions={session.questions!}
+        answers={session.answers}
+        current={Math.min(session.question, session.questions!.length - 1)}
+        onPick={toQuestion}
+        className={className}
+      />
+    ) : null;
 
   return (
     <div className="mx-auto mt-2 grid max-w-6xl grid-cols-[minmax(0,1fr)] gap-4">
@@ -199,20 +209,23 @@ export function Flow({ idea }: { idea: string }) {
           Change idea
         </Link>
       </p>
-      {answering ? (
-        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[minmax(0,1fr)_17rem]">
-          {body}
-          <AnswerCards
-            questions={session.questions!}
-            answers={session.answers}
-            current={Math.min(session.question, session.questions!.length - 1)}
-            onPick={toQuestion}
-          />
-        </div>
-      ) : planning ? (
-        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-6">
-          <Mission title={session.title} idea={idea} line={nexLine} emotion={at === "stack" ? "star" : "search"} />
-          {body}
+      {mounted && session ? (
+        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[16rem_minmax(0,1fr)] lg:gap-6">
+          <Mission
+            title={session.title}
+            idea={idea}
+            line={nexLine}
+            emotion={at === "stack" ? "star" : at === "questions" ? "listen" : "search"}
+            current={indexOf(at)}
+            furthest={furthest}
+            onGo={(i) => go(ORDER[i - 1])}
+          >
+            {answerCards("hidden lg:block")}
+          </Mission>
+          <div className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+            {body}
+            {answerCards("lg:hidden")}
+          </div>
         </div>
       ) : (
         body

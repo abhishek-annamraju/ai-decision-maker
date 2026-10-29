@@ -21,12 +21,12 @@ export const FIXTURE_SPLIT: SplitterOutput = {
   offTopicReason: "",
   title: "RFP answer assistant",
   steps: [
-    { name: "Receive the questionnaire", detail: "Import the RFP or security questionnaire file.", core: true },
-    { name: "Pull out each question", detail: "Split the document into separate questions.", core: true },
-    { name: "Find past approved answers", detail: "Search the library of answers used before.", core: true },
-    { name: "Draft an answer per question", detail: "Write a first draft from approved answers.", core: true },
-    { name: "Review and approve answers", detail: "An expert checks and signs off each answer.", core: true },
-    { name: "Track which answers were reused", detail: "Record where each answer went.", core: false },
+    { name: "Receive the questionnaire", detail: "Import the RFP or security questionnaire file.", core: true, icon: "upload" },
+    { name: "Pull out each question", detail: "Split the document into separate questions.", core: true, icon: "document" },
+    { name: "Find past approved answers", detail: "Search the library of answers used before.", core: true, icon: "search" },
+    { name: "Draft an answer per question", detail: "Write a first draft from approved answers.", core: true, icon: "edit" },
+    { name: "Review and approve answers", detail: "An expert checks and signs off each answer.", core: true, icon: "quality" },
+    { name: "Track which answers were reused", detail: "Record where each answer went.", core: false, icon: "chart" },
   ],
 };
 
@@ -36,6 +36,7 @@ export const FIXTURE_QUESTIONS: QuestionerOutput = {
     {
       lever: "scale",
       topic: "Bids a month",
+      icon: "document",
       ask: "How many RFPs and security questionnaires do you answer a month?",
       why: "Volume decides what each answer may cost.",
       unit: "questionnaires",
@@ -51,6 +52,7 @@ export const FIXTURE_QUESTIONS: QuestionerOutput = {
     {
       lever: "other",
       topic: "Questions per bid",
+      icon: "form",
       ask: "How many questions does a typical questionnaire have?",
       why: "Drafting runs once per question.",
       unit: "",
@@ -65,6 +67,7 @@ export const FIXTURE_QUESTIONS: QuestionerOutput = {
     {
       lever: "budget",
       topic: "Monthly budget",
+      icon: "calculator",
       ask: "What can you spend each month to run it?",
       why: "It rules some models and hosting in or out.",
       unit: "",
@@ -80,6 +83,7 @@ export const FIXTURE_QUESTIONS: QuestionerOutput = {
     {
       lever: "data",
       topic: "Bid content",
+      icon: "lock",
       ask: "What kinds of content go into your bids?",
       why: "Sensitive content limits where AI can run.",
       unit: "",
@@ -94,6 +98,7 @@ export const FIXTURE_QUESTIONS: QuestionerOutput = {
     {
       lever: "accuracy",
       topic: "Cost of a wrong answer",
+      icon: "quality",
       ask: "If a wrong answer goes out in a bid, what happens?",
       why: "Decides how closely people review drafts.",
       unit: "",
@@ -108,6 +113,7 @@ export const FIXTURE_QUESTIONS: QuestionerOutput = {
     {
       lever: "speed",
       topic: "Draft turnaround",
+      icon: "calendar",
       ask: "How fast do first drafts need to be ready?",
       why: "Work that can wait can be batched for less.",
       unit: "",
@@ -122,6 +128,7 @@ export const FIXTURE_QUESTIONS: QuestionerOutput = {
     {
       lever: "hosting",
       topic: "Your cloud",
+      icon: "data",
       ask: "Where does your company run software today?",
       why: "Using what you have is faster to approve.",
       unit: "",

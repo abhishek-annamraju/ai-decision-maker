@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { STEP_ICONS } from "@/components/ui/Icon";
 import { tag, type AgentSpec } from "@/lib/agents/prompt";
 import { LEVER_IDS, LEVER_NAMES, REQUIRED_LEVERS, SINGLE_CHOICE_LEVERS } from "@/lib/flow/questions";
 
@@ -7,6 +8,7 @@ export const QuestionerSchema = z.object({
     z.object({
       lever: z.enum(LEVER_IDS),
       topic: z.string().describe("At most 3 words."),
+      icon: z.enum(STEP_ICONS),
       ask: z.string().describe("At most 14 words."),
       why: z.string().describe("At most 12 words."),
       unit: z.string().describe("For scale only, e.g. “questionnaires”. Otherwise empty."),
@@ -48,6 +50,7 @@ export const questioner: AgentSpec<QuestionerOutput> = {
     "Read the idea and its sub-steps inside <project> and <steps>.",
     "Decide which levers need asking for this idea: the required ones, plus any that would change the plan.",
     "Write each question in at most 14 words, its why (what the answer changes) in at most 12 words, and a topic of at most 3 words for the answer card.",
+    `Pick icon for each question, from ${STEP_ICONS.join(", ")}.`,
     "Write 2 to 4 options in at most 8 words each, from smallest to largest where they are ordered.",
     "Decide multi, then fill amount and unit.",
     "Pick suggested: the index (or, for multi, indexes) of the most likely option(s).",
@@ -55,7 +58,7 @@ export const questioner: AgentSpec<QuestionerOutput> = {
   input:
     '<project>The idea and its title.</project>\n<steps>JSON: [{"name": string, "detail": string}], the sub-steps the user kept.</steps>',
   output:
-    'A JSON object: {"questions": [{"lever": one of the lever ids, "topic": string, "ask": string, "why": string, "unit": string, "options": [{"label": string, "amount": number | null}], "multi": boolean, "suggested": [number, ...]}]}, in the order they should be asked. amount: for scale, a typical monthly count within that option’s range in the unit given by unit (for example 30 for “10 to 50 questionnaires a month”); for budget, the top of the option’s monthly range in US dollars, or null for an open-ended top option; for accuracy, the severity of a wrong result: 1 minor, 2 costly, 3 serious (legal, financial or safety harm); null for every other lever. unit: what scale counts; empty for every other lever.',
+    'A JSON object: {"questions": [{"lever": one of the lever ids, "topic": string, "icon": string, "ask": string, "why": string, "unit": string, "options": [{"label": string, "amount": number | null}], "multi": boolean, "suggested": [number, ...]}]}, in the order they should be asked. amount: for scale, a typical monthly count within that option’s range in the unit given by unit (for example 30 for “10 to 50 questionnaires a month”); for budget, the top of the option’s monthly range in US dollars, or null for an open-ended top option; for accuracy, the severity of a wrong result: 1 minor, 2 costly, 3 serious (legal, financial or safety harm); null for every other lever. unit: what scale counts; empty for every other lever.',
   effort: "low",
   schema: QuestionerSchema,
 };

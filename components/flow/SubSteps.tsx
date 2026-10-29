@@ -1,15 +1,15 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { clsx } from "clsx";
 import { NexSays } from "@/components/nex/Nex";
 import { Button } from "@/components/ui/Button";
 import { Icon } from "@/components/ui/Icon";
-import { Actions, Stage, StageTitle } from "@/components/ui/Stage";
 import { MAX_STEPS, STEP_NAME_MAX } from "@/lib/flow/schema";
 import type { SubStep } from "@/lib/flow/store";
 
-/** Step 2: keep the sub-steps that apply, drop the rest, add any Nex missed. */
+/** Step 2: keep the sub-steps that apply, drop the rest, add any Nex missed. One card per sub-step. */
 export function SubSteps({
   subSteps,
   onChange,
@@ -22,52 +22,67 @@ export function SubSteps({
   const [draft, setDraft] = useState("");
   const chosen = subSteps.filter((s) => s.chosen).length;
   const full = chosen >= MAX_STEPS;
+  const found = subSteps.filter((s) => !s.custom).length;
 
   const add = () => {
     const name = draft.trim();
     if (!name || full) return;
-    onChange([...subSteps, { name, detail: "", chosen: true, custom: true }]);
+    onChange([...subSteps, { name, detail: "", icon: "edit", chosen: true, custom: true }]);
     setDraft("");
   };
 
   return (
-    <Stage>
-      <NexSays
-        moment={{ emotion: "nerd", line: `I found ${subSteps.filter((s) => !s.custom).length} sub-steps. Keep the ones that apply and add any I missed.` }}
-        className="mb-4"
-      />
-      <StageTitle className="sr-only">Pick the sub-steps</StageTitle>
+    <section aria-labelledby="steps-title" className="grid min-w-0 grid-cols-[minmax(0,1fr)] gap-4">
+      <header className="grid grid-cols-[minmax(0,1fr)] items-center gap-3 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-wider text-accent">Step 2 of 5</p>
+          <h2 id="steps-title" className="mt-1 text-balance font-display text-2xl font-semibold leading-tight sm:text-3xl">
+            Break it into sub-steps
+          </h2>
+          <p className="mt-1 text-sm text-muted">Tick the ones that apply. You’ll pick the level of AI for each later.</p>
+        </div>
+        <NexSays moment={{ emotion: "nerd", line: `I found ${found} sub-steps. Keep the ones that apply and add any I missed.` }} size={64} />
+      </header>
 
-      <fieldset>
+      <fieldset className="min-w-0">
         <legend className="sr-only">Sub-steps to plan</legend>
-        <ul className="grid gap-1.5 lg:grid-cols-2">
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {subSteps.map((s, i) => (
-            <li key={`${i}-${s.name}`} className="flex items-center gap-2">
+            <li key={`${i}-${s.name}`} className="relative min-w-0">
               <label
                 className={clsx(
-                  "flex min-h-12 flex-1 cursor-pointer items-center gap-3 rounded-xl border px-3 py-2 transition-colors",
-                  s.chosen ? "border-accent/50 bg-accent-soft/60" : "bg-surface hover:border-accent/40"
+                  "card-shadow flex h-full cursor-pointer flex-col gap-2 rounded-2xl border-2 bg-surface/95 p-4 backdrop-blur transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent",
+                  s.chosen ? "border-accent/60" : "border-transparent opacity-75 hover:opacity-100"
                 )}
               >
-                <input
-                  type="checkbox"
-                  checked={s.chosen}
-                  disabled={!s.chosen && full}
-                  onChange={() => onChange(subSteps.map((x, j) => (j === i ? { ...x, chosen: !x.chosen } : x)))}
-                  className="size-4 shrink-0 accent-[var(--accent)]"
-                />
-                <span className="min-w-0">
-                  <span className="block text-sm font-semibold leading-snug">{s.name}</span>
-                  {s.detail && <span className="block text-xs text-muted">{s.detail}</span>}
+                <span className="flex items-center gap-2.5">
+                  <input
+                    type="checkbox"
+                    checked={s.chosen}
+                    disabled={!s.chosen && full}
+                    onChange={() => onChange(subSteps.map((x, j) => (j === i ? { ...x, chosen: !x.chosen } : x)))}
+                    className="size-5 shrink-0 accent-[var(--accent)]"
+                  />
+                  <span aria-hidden="true" className="grid size-7 place-items-center rounded-full bg-accent-soft text-xs font-bold text-accent">
+                    {i + 1}
+                  </span>
+                  <span
+                    aria-hidden="true"
+                    className={clsx("ml-auto grid size-11 place-items-center rounded-xl", s.chosen ? "bg-accent-soft text-accent" : "bg-surface-2 text-muted")}
+                  >
+                    <Icon name={s.icon} size={22} />
+                  </span>
                 </span>
-                {s.custom && <span className="ml-auto shrink-0 text-xs text-muted">Added by you</span>}
+                <span className="text-base font-semibold leading-snug">{s.name}</span>
+                {s.detail && <span className="text-sm text-muted">{s.detail}</span>}
+                {s.custom && <span className="mt-auto text-xs font-semibold text-accent">Added by you</span>}
               </label>
               {s.custom && (
                 <button
                   type="button"
                   onClick={() => onChange(subSteps.filter((_, j) => j !== i))}
                   aria-label={`Remove “${s.name}”`}
-                  className="grid size-10 shrink-0 place-items-center rounded-full text-muted transition hover:bg-surface-2 hover:text-foreground"
+                  className="absolute bottom-2 right-2 grid size-9 place-items-center rounded-full text-muted transition hover:bg-surface-2 hover:text-foreground"
                 >
                   <Icon name="x" size={16} />
                 </button>
@@ -78,12 +93,15 @@ export function SubSteps({
       </fieldset>
 
       <form
-        className="mt-3 flex gap-2"
+        className="flex items-center gap-3 rounded-2xl border-2 border-dashed border-accent/40 bg-surface/80 p-3 backdrop-blur"
         onSubmit={(e) => {
           e.preventDefault();
           add();
         }}
       >
+        <span aria-hidden="true" className="grid size-9 shrink-0 place-items-center rounded-full bg-accent text-accent-contrast">
+          <Icon name="plus" size={18} />
+        </span>
         <label htmlFor="add-step" className="sr-only">
           Add a sub-step
         </label>
@@ -94,19 +112,24 @@ export function SubSteps({
           maxLength={STEP_NAME_MAX}
           disabled={full}
           placeholder={full ? `Up to ${MAX_STEPS} sub-steps` : "Add a sub-step Nex missed"}
-          className="min-h-11 min-w-0 flex-1 rounded-xl border bg-surface px-3 text-sm outline-none placeholder:text-muted focus:ring-2 focus:ring-accent"
+          className="min-h-11 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted"
         />
         <Button type="submit" variant="secondary" disabled={!draft.trim() || full}>
-          <Icon name="plus" size={15} /> Add
+          Add
         </Button>
       </form>
 
-      <Actions>
-        <Button onClick={onNext} disabled={chosen === 0}>
-          Next: a few questions <Icon name="arrow" size={15} />
-        </Button>
-        <span className="self-center text-sm text-muted">{chosen} selected</span>
-      </Actions>
-    </Stage>
+      <div className="no-print flex flex-wrap items-center justify-between gap-2.5">
+        <Link href="/" className="inline-flex min-h-11 items-center gap-2 rounded-full border bg-surface/90 px-5 text-sm font-semibold transition hover:border-accent">
+          <Icon name="back" size={15} /> Change idea
+        </Link>
+        <span className="flex items-center gap-3">
+          <span className="text-sm text-muted">{chosen} selected</span>
+          <Button onClick={onNext} disabled={chosen === 0}>
+            Next: a few questions <Icon name="arrow" size={15} />
+          </Button>
+        </span>
+      </div>
+    </section>
   );
 }

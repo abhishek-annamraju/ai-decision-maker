@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { STEP_ICONS } from "@/components/ui/Icon";
 import { tag, type AgentSpec } from "@/lib/agents/prompt";
 
 export const SplitterSchema = z.object({
@@ -10,6 +11,7 @@ export const SplitterSchema = z.object({
       name: z.string().describe("Verb first, at most 7 words."),
       detail: z.string().describe("At most 12 words."),
       core: z.boolean(),
+      icon: z.enum(STEP_ICONS),
     })
   ),
 });
@@ -32,10 +34,11 @@ export const splitter: AgentSpec<SplitterOutput> = {
     "Give it a title of at most 6 words.",
     "List 4 to 7 sub-steps in work order, from what starts it to its outcome. Name each with a verb first in at most 7 words, and describe it in at most 12 words.",
     "Set core to true for the steps almost every version of this idea needs, and false for optional extras the user may not want.",
+    `Pick icon: the one that best shows each step, from ${STEP_ICONS.join(", ")}.`,
   ],
   input: "<idea>The user’s idea in 12 to 400 characters of free text. Obvious personal details are already replaced with markers like [redacted email].</idea>",
   output:
-    'A JSON object: {"offTopic": boolean, "offTopicReason": string, "title": string, "steps": [{"name": string, "detail": string, "core": boolean}]}.',
+    'A JSON object: {"offTopic": boolean, "offTopicReason": string, "title": string, "steps": [{"name": string, "detail": string, "core": boolean, "icon": string}]}.',
   effort: "low",
   schema: SplitterSchema,
 };
