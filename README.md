@@ -57,6 +57,28 @@ One screen: the headline, the idea box with three examples, and a short "how it 
 
 Costs are estimates from list prices, for comparing options, not vendor quotes.
 
+## Guided demo: `/deltek-demo`
+
+A three-minute walkthrough of the whole flow on one project-management idea, played like a video over the real screens. A project-controls lead at Harbor & Pine Engineering, a fictional firm with about 120 active projects and audited government work, wants AI to flag projects at risk of overrunning and draft each project manager's weekly status report.
+
+Each of the six steps opens with a title card. Then a cursor clicks and points at the live app while a subtitle explains:
+- **Sub-steps:** ticking in "Chase missing timesheets".
+- **Questions:** questions written for this idea, including one about government cost audits.
+- **Where AI fits:** why the budget maths needs no AI, and why reading PM notes needs a language model.
+- **Tech stack:** the cost of a private-network model.
+- **Compliance:** the DCAA audit trail and privacy law.
+- **Report:** the verdict, the blueprint, the cost against AI everywhere, the factor treemap and the first 30 days.
+
+Playback works like a video player:
+- Play, pause, seek and change speed (1×, 1.5×, 2×).
+- Space plays and pauses; the arrow keys step through moments.
+- "Skip to Step 4" jumps to where AI fits, and `#step-N` links open a step.
+- Paused, the screen is yours to click.
+
+Every moment starts from the script's state, so seeking always lands in the same place. Scripted clicks really click the screen. Reduced motion shows every moment complete, without the cursor glide.
+
+The example's data is written by hand (`lib/demo/deltek.ts`), so the demo never calls a model, but every cost on screen and in the narration is computed by the app. The player (`components/demo/Player.tsx`, `lib/demo/player.ts`) follows the AI Context Database demos; the timeline is in `lib/demo/script.ts`.
+
 ## Stack
 
 Same stack as our other apps (modelled on `ai-tutor`): Next.js 16 App Router, React 19, TypeScript, Tailwind CSS 4, framer-motion, Zustand, Vitest and ESLint.
@@ -89,7 +111,7 @@ npm test
 npm run build
 ```
 
-The browser test plays the five steps at desktop and mobile widths (drops a sub-step, adds one, keeps or changes Nex's picks while the answer cards lock in, plans, chats with Nex about a card, finds the stack and checks the cost working, compliance and deployments, then generates the report and opens a blueprint step and a factor) and checks the no-key message. It fails on console errors and on any page wider than the screen. It needs Playwright, a fixture-mode server on port 3000 (`AI_FIT_CHECK_FAKE_ANALYSIS=1 npm start -- -p 3000`) and a keyless one on 3001 (`npm start -- -p 3001`):
+The browser test plays the six steps at desktop and mobile widths (drops a sub-step, adds one, keeps or changes Nex's picks while the answer cards lock in, plans, chats with Nex about a card, finds the stack and checks the cost working, compliance and deployments, then generates the report and opens a blueprint step and a factor) and checks the no-key message. It then steps through every moment of `/deltek-demo` on both sizes, checking each one finds what it points at, that a scripted click really picks an answer (again after going back), and that nothing is wider than the screen. It fails on console errors and on any page wider than the screen. It needs Playwright, a fixture-mode server on port 3000 (`AI_FIT_CHECK_FAKE_ANALYSIS=1 npm start -- -p 3000`) and a keyless one on 3001 (`npm start -- -p 3001`):
 
 ```bash
 npm run e2e

@@ -15,9 +15,24 @@ const EXAMPLES = [
 ];
 
 /** "Tell your idea": the visitor's own idea goes to /idea, where Nex's agents plan it. */
-export function IdeaForm({ initial = "", size = "hero" }: { initial?: string; size?: "hero" | "page" }) {
+/**
+ * The idea box. `value` and `onSubmit` make it controlled, for the guided demo: the text is typed for
+ * the viewer and submitting stays on the page.
+ */
+export function IdeaForm({
+  initial = "",
+  size = "hero",
+  value,
+  onSubmit,
+}: {
+  initial?: string;
+  size?: "hero" | "page";
+  value?: string;
+  onSubmit?: (idea: string) => void;
+}) {
   const router = useRouter();
-  const [text, setText] = useState(initial);
+  const [own, setText] = useState(initial);
+  const text = value ?? own;
   const [error, setError] = useState<string | null>(null);
 
   const submit = (idea: string) => {
@@ -27,7 +42,8 @@ export function IdeaForm({ initial = "", size = "hero" }: { initial?: string; si
       return;
     }
     setError(null);
-    router.push(`/idea?q=${encodeURIComponent(value)}`);
+    if (onSubmit) onSubmit(value);
+    else router.push(`/idea?q=${encodeURIComponent(value)}`);
   };
 
   return (
@@ -56,6 +72,7 @@ export function IdeaForm({ initial = "", size = "hero" }: { initial?: string; si
             if (error) setError(null);
           }}
           maxLength={IDEA_MAX}
+          readOnly={value !== undefined}
           placeholder={PLACEHOLDER}
           aria-invalid={!!error}
           aria-describedby={error ? "idea-error" : undefined}

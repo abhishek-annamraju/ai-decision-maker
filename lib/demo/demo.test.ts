@@ -1,0 +1,79 @@
+import { describe, expect, it } from "vitest";
+import { DEMO_ANSWERS, DEMO_FACTS, DEMO_KEPT, DEMO_PLAN, DEMO_QUESTIONS, DEMO_REPORT, DEMO_STACK } from "@/lib/demo/deltek";
+import { ACT, HOLD, beatsOf, findCue, locate, scene, startsOf, streamMs, titlePlan, type PlayerStep } from "@/lib/demo/player";
+import { DEMO_BEATS, DEMO_SCENES, DEMO_STEPS_PLAYED } from "@/lib/demo/script";
+import { budgetCapOf, isAnswered } from "@/lib/flow/questions";
+import { hastyCost, stackCost } from "@/lib/flow/cost";
+
+describe("demo timeline", () => {
+  const step: PlayerStep = { n: 1, title: "t", short: "s", icon: "idea", badge: "two words", headline: "four words in all", does: ["a", "b"] };
+
+  it("gives every moment time to read its caption and watch the cursor act", () => {
+    const short = scene("a", "click", "Click it.", "button");
+    expect(short.ms).toBe(ACT + 900 + HOLD);
+    const long = scene("b", "point", Array(30).fill("word").join(" "));
+    expect(long.ms).toBe(streamMs(Array(30).fill("word").join(" ")) + HOLD);
+    // Typing takes as long as the text needs.
+    expect(scene("c", "type", "Type.", "#idea", { text: "x".repeat(100) }).ms).toBeGreaterThan(short.ms);
+  });
+
+  it("opens every step with a title card and ends with the end card", () => {
+    const beats = beatsOf([step, { ...step, n: 2 }], (n) => [scene(`s${n}`, "click", "Go.")], "The end.");
+    expect(beats.map((b) => b.kind)).toEqual(["title", "scene", "title", "scene", "end"]);
+    expect(beats[0].ms).toBe(titlePlan(step).ms);
+  });
+
+  it("finds the moment playing at any point, so seeking lands mid-moment", () => {
+    const { starts, total } = startsOf([
+      { kind: "title", step: 1, ms: 1000 },
+      { kind: "end", step: 1, ms: 500 },
+    ]);
+    expect(total).toBe(1500);
+    expect(locate(starts, total, 1200)).toEqual({ i: 1, t: 200 });
+    expect(locate(starts, total, -5)).toEqual({ i: 0, t: 0 });
+    expect(locate(starts, total, 99_999)).toEqual({ i: 1, t: 499 });
+  });
+
+  it("finds a cue by selector and text", () => {
+    const el = (text: string) => ({ textContent: text, getClientRects: () => [1] }) as unknown as HTMLElement;
+    const root = { querySelectorAll: () => [el("Next"), el("Find where AI fits")] } as unknown as ParentNode;
+    expect(findCue(root, "button|AI fits")?.textContent).toBe("Find where AI fits");
+    expect(findCue(root, "button")?.textContent).toBe("Next");
+    expect(findCue(root, "button|Missing")).toBeNull();
+  });
+
+  it("plays all six steps, about three minutes, with unique moments", () => {
+    expect(DEMO_STEPS_PLAYED.map((s) => s.n)).toEqual([1, 2, 3, 4, 5, 6]);
+    const { total } = startsOf(DEMO_BEATS);
+    expect(total).toBeGreaterThan(120_000);
+    expect(total).toBeLessThan(300_000);
+    expect(new Set(DEMO_SCENES.map((s) => s.id)).size).toBe(DEMO_SCENES.length);
+    for (const s of DEMO_SCENES) if (s.action !== "type" || s.cue) expect(s.cue).toBeTruthy();
+  });
+});
+
+describe("demo example", () => {
+  it("is one consistent plan: every step planned, costed and described", () => {
+    expect(DEMO_PLAN.steps).toHaveLength(DEMO_KEPT.length);
+    expect(DEMO_STACK.items.map((i) => i.index)).toEqual(DEMO_KEPT.map((_, i) => i));
+    expect(DEMO_REPORT.steps.map((s) => s.index)).toEqual(DEMO_KEPT.map((_, i) => i));
+    for (const it of DEMO_STACK.items) expect(it.options.length).toBeLessThanOrEqual(3);
+    for (const c of DEMO_STACK.compliance) for (const i of c.steps) expect(i).toBeLessThan(DEMO_KEPT.length);
+  });
+
+  it("answers every question, and marks a factor as answered only when it was", () => {
+    expect(DEMO_ANSWERS.every(isAnswered)).toBe(true);
+    expect(DEMO_ANSWERS).toHaveLength(DEMO_QUESTIONS.length);
+    const asked = new Set(DEMO_FACTS.map((f) => f.lever));
+    for (const f of DEMO_PLAN.factors) expect(f.from === "answers").toBe(asked.has(f.lever));
+  });
+
+  it("fits the budget, and AI everywhere costs far more for the same steps", () => {
+    const nex = stackCost(DEMO_STACK);
+    const hasty = hastyCost(DEMO_STACK);
+    expect(nex.total).toBeLessThanOrEqual(budgetCapOf(DEMO_FACTS)!);
+    expect(hasty.total).toBeGreaterThan(nex.total * 10);
+    // The AI-everywhere picks vary by step, as a real team's would.
+    expect(new Set(DEMO_STACK.items.map((i) => i.hasty.model)).size).toBe(DEMO_STACK.items.length);
+  });
+});
