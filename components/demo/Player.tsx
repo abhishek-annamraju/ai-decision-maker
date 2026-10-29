@@ -304,7 +304,8 @@ function Stage(p: {
   return (
     <div className="relative min-h-0 flex-1 overflow-hidden bg-background">
       {scene && (
-        <div ref={scroller} className="absolute inset-0 overflow-y-auto overscroll-contain">
+        // No scrollbar: the stage scrolls itself to each moment, like a video (a wheel or swipe still works when paused).
+        <div ref={scroller} className="absolute inset-0 overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {/* overflow-clip: the cursor and highlight boxes never make the stage itself scroll. */}
           <div ref={content} className="relative overflow-clip p-3 pb-24 sm:p-4 sm:pb-24">
             <Setup key={p.beatIndex} scene={scene} content={content}>
@@ -350,6 +351,30 @@ interface Box {
   low: boolean;
 }
 
+/**
+ * What to keep in view after a click: a card that opens (aria-expanded) is followed as a whole, a
+ * button that picks what a section shows (aria-pressed) brings its section when it fits, anything else
+ * stays itself.
+ */
+function regionOf(el: HTMLElement, scroller: HTMLElement): HTMLElement {
+  if (el.hasAttribute("aria-expanded")) return el.closest<HTMLElement>("li, article") ?? el;
+  // A section that doesn't fit (on a phone, say) would push the button out of view: keep the button.
+  const section = el.hasAttribute("aria-pressed") ? el.closest<HTMLElement>("section") : null;
+  return section && section.offsetHeight < scroller.clientHeight * 0.8 ? section : el;
+}
+
+/**
+ * Scrolls the stage so `el` sits in its middle; something taller than most of the stage is lined up
+ * near the top instead, so its start is never cut off. The stage scrolls itself, never the page.
+ */
+function centre(scroller: HTMLElement, el: HTMLElement, reduced: boolean) {
+  const v = scroller.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  const offset = r.top - v.top + scroller.scrollTop;
+  const top = r.height < v.height * 0.8 ? offset - (v.height - r.height) / 2 : offset - v.height * 0.1;
+  scroller.scrollTo({ top: Math.max(0, top), behavior: reduced ? "auto" : "smooth" });
+}
+
 const same = (a: Box | null, b: Box | null) =>
   a === b || (!!a && !!b && Math.abs(a.x - b.x) < 1 && Math.abs(a.y - b.y) < 1 && Math.abs(a.w - b.w) < 1 && Math.abs(a.h - b.h) < 1 && a.low === b.low);
 
@@ -385,16 +410,16 @@ function useCue(content: RefObject<HTMLDivElement | null>, scroller: RefObject<H
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setBox((o) => (same(o, next) ? o : next));
   }, [content, scroller, cue, beatIndex, tick, size]);
-  // Bring the target into view as the moment starts, and again once a setup click has moved it.
+  // Bring the target to the middle of the stage as the moment starts, and again once setup clicks have moved it.
   useEffect(() => {
     const bring = () => {
       const el = cue && content.current ? findCue(content.current, cue) : null;
-      el?.scrollIntoView({ block: "center", behavior: reduced ? "auto" : "smooth" });
+      if (el && scroller.current) centre(scroller.current, el, reduced);
     };
     bring();
-    const late = setTimeout(bring, 350);
-    return () => clearTimeout(late);
-  }, [content, cue, beatIndex, reduced]);
+    const timers = [350, 800].map((ms) => setTimeout(bring, ms));
+    return () => timers.forEach(clearTimeout);
+  }, [content, scroller, cue, beatIndex, reduced]);
   return box;
 }
 
@@ -434,11 +459,17 @@ function Overlay({
         if (el) {
           clicked.current = beatIndex;
           el.click();
+          // Follow what the click opened or changed once it has laid out, so it lands mid-stage.
+          follow.push(...[150, 600].map((ms) => setTimeout(() => scroller.current && el.isConnected && centre(scroller.current, regionOf(el, scroller.current), reduced), ms)));
         }
       }
     }, 50);
-    return () => clearInterval(iv);
-  }, [acted, scene, beatIndex, content]);
+    const follow: ReturnType<typeof setTimeout>[] = [];
+    return () => {
+      clearInterval(iv);
+      follow.forEach(clearTimeout);
+    };
+  }, [acted, scene, beatIndex, content, scroller, reduced]);
 
   const tip = box ? { x: scene.action === "type" ? box.x + Math.min(box.w * 0.1, 24) : box.x + box.w / 2, y: box.y + box.h / 2 } : null;
   const pad = 6;

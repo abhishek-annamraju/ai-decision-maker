@@ -75,7 +75,7 @@ Playback works like a video player:
 - "Skip to Step 4" jumps to where AI fits, and `#step-N` links open a step.
 - Paused, the screen is yours to click.
 
-Every moment starts from the script's state, so seeking always lands in the same place. Scripted clicks really click the screen. Reduced motion shows every moment complete, without the cursor glide.
+Every moment starts from the script’s state, so seeking always lands in the same place. The stage has no scrollbar: it scrolls itself so each moment’s target sits mid-stage, and follows a card as it opens. Scripted clicks really click the screen. Reduced motion shows every moment complete, without the cursor glide.
 
 The example's data is written by hand (`lib/demo/deltek.ts`), so the demo never calls a model, but every cost on screen and in the narration is computed by the app. The player (`components/demo/Player.tsx`, `lib/demo/player.ts`) follows the AI Context Database demos; the timeline is in `lib/demo/script.ts`.
 
