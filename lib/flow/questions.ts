@@ -1,29 +1,86 @@
-import type { StepIcon } from "@/components/ui/Icon";
+import type { IconName, StepIcon } from "@/components/ui/Icon";
 
 /**
  * Step 3: the guided questions. The Questioner agent writes them for each idea, in the idea's own terms,
- * but every question sets one of a fixed set of decision levers, so later agents and the cost maths know
- * what each answer means. Multiple choice only; the app adds "Not sure" to every question.
+ * choosing which decision factors are worth asking about; every question sets one factor, so later agents
+ * and the cost maths know what each answer means. Multiple choice only; the app adds "Not sure".
  */
 
-export const LEVER_IDS = ["scale", "budget", "data", "residency", "accuracy", "speed", "hosting", "providers", "team", "other"] as const;
+/**
+ * The decision factors Nex weighs for every idea: the 15 from the original mission game, plus budget,
+ * speed and model choice. Only scale and budget are always asked (the cost maths needs them); the
+ * Questioner asks about the others only when they would change the plan for this idea, and the Planner
+ * infers the rest and rates how much each one shaped the plan.
+ */
+export const LEVER_IDS = [
+  "scale",
+  "budget",
+  "modelcost",
+  "hype",
+  "data",
+  "residency",
+  "sovereignty",
+  "consent",
+  "accuracy",
+  "audit",
+  "fairness",
+  "hosting",
+  "providers",
+  "speed",
+  "churn",
+  "team",
+  "maintenance",
+  "adoption",
+  "other",
+] as const;
 export type LeverId = (typeof LEVER_IDS)[number];
 
-export const LEVER_NAMES: Record<LeverId, string> = {
-  scale: "Scale",
-  budget: "Budget",
-  data: "Data sensitivity",
-  residency: "Data location",
-  accuracy: "Accuracy",
-  speed: "Speed",
-  hosting: "Hosting",
-  providers: "Model choice",
-  team: "Build or buy",
-  other: "Other",
+/** Families of factors, for grouping (the report's treemap). */
+export const FACTOR_GROUPS = ["cost", "data", "risk", "tech", "people", "work"] as const;
+export type FactorGroup = (typeof FACTOR_GROUPS)[number];
+export const GROUP_NAMES: Record<FactorGroup, string> = {
+  cost: "Cost",
+  data: "Data & law",
+  risk: "Quality & risk",
+  tech: "Tech & vendors",
+  people: "People",
+  work: "The work itself",
 };
 
-/** Levers every question set covers; the rest are asked only when they would change the plan. */
-export const REQUIRED_LEVERS: LeverId[] = ["scale", "budget", "data", "accuracy", "speed", "hosting"];
+export interface FactorInfo {
+  name: string;
+  group: FactorGroup;
+  icon: IconName;
+  /** What the factor asks, in a few plain words. */
+  blurb: string;
+}
+
+export const FACTORS: Record<LeverId, FactorInfo> = {
+  scale: { name: "Volume & cost at scale", group: "cost", icon: "chart", blurb: "How much work arrives, and what happens at 3× that." },
+  budget: { name: "Budget", group: "cost", icon: "budget", blurb: "What it may cost to run each month." },
+  modelcost: { name: "Model size & cost", group: "cost", icon: "coins", blurb: "The smallest model that does the job." },
+  hype: { name: "Vendor hype", group: "cost", icon: "value", blurb: "An “AI add-on” against what is actually needed." },
+  data: { name: "Data sensitivity", group: "data", icon: "lock", blurb: "Public, internal, personal or regulated data." },
+  residency: { name: "Data residency", group: "data", icon: "globe", blurb: "Which country or region the data may be processed in." },
+  sovereignty: { name: "Model origin", group: "data", icon: "globe", blurb: "Whose models customers or law allow." },
+  consent: { name: "Privacy & consent law", group: "data", icon: "document", blurb: "Recording people or using data about them." },
+  accuracy: { name: "Quality & evaluation", group: "risk", icon: "quality", blurb: "What a wrong result costs, and how quality is checked." },
+  audit: { name: "Compliance & audit", group: "risk", icon: "clipboard", blurb: "Audit trails and exact, repeatable results." },
+  fairness: { name: "Fairness", group: "risk", icon: "scale", blurb: "Scoring or judging people." },
+  hosting: { name: "Hosting", group: "tech", icon: "cloud", blurb: "Public API, your cloud, a private network or your own servers." },
+  providers: { name: "Model choice", group: "tech", icon: "chip", blurb: "Which providers contracts or policy allow." },
+  speed: { name: "Speed", group: "tech", icon: "speed", blurb: "Seconds, minutes or overnight." },
+  churn: { name: "Vendor & model churn", group: "tech", icon: "churn", blurb: "Models retired or changed under you." },
+  team: { name: "Build vs buy", group: "people", icon: "box", blurb: "Build it, buy it, or pilot first." },
+  maintenance: { name: "Change & maintenance", group: "people", icon: "wrench", blurb: "Who keeps it running and up to date." },
+  adoption: { name: "Adoption & trust", group: "people", icon: "trust", blurb: "Whether the people who use it will trust it." },
+  other: { name: "The work itself", group: "work", icon: "help", blurb: "Something specific to this idea." },
+};
+
+export const LEVER_NAMES = Object.fromEntries(LEVER_IDS.map((id) => [id, FACTORS[id].name])) as Record<LeverId, string>;
+
+/** Factors every question set covers: the cost maths needs a volume and a budget. */
+export const REQUIRED_LEVERS: LeverId[] = ["scale", "budget"];
 
 export interface Question {
   lever: LeverId;

@@ -4,7 +4,7 @@ import { fixtureCallers } from "@/lib/agents/fixture";
 import { partialString, stringsFor } from "@/lib/agents/partial";
 import { buildSystemPrompt, SHARED_GUARDRAILS } from "@/lib/agents/prompt";
 import { AGENTS, AgentError, cleanQuestions, runStage, type Callers } from "@/lib/agents/run";
-import type { Fact, Question } from "@/lib/flow/questions";
+import { REQUIRED_LEVERS, type Fact, type Question } from "@/lib/flow/questions";
 import { QuestionerSchema } from "@/lib/agents/questioner";
 import type { AskResult, ChatResult, NexEvent, PlanResult, ReportResult, SplitResult, StackResult } from "@/lib/flow/schema";
 import { REPORT_DIMENSIONS } from "@/lib/agents/reporter";
@@ -70,7 +70,10 @@ describe("stages", () => {
     const { result } = await runStage({ stage: "ask", idea: IDEA, title: "t", steps: [{ name: "Draft answers", detail: "" }] }, quick, () => {});
     const { questions } = result as AskResult;
     expect(questions[0].ask).toMatch(/questionnaires/);
-    for (const lever of ["scale", "budget", "data", "accuracy", "speed", "hosting"]) expect(questions.map((q) => q.lever)).toContain(lever);
+    for (const lever of REQUIRED_LEVERS) expect(questions.map((q) => q.lever)).toContain(lever);
+    // The rest are chosen for the idea: the RFP questions ask about audit trails, not speed.
+    expect(questions.map((q) => q.lever)).toContain("audit");
+    expect(questions.map((q) => q.lever)).not.toContain("speed");
   });
 
   it("ask: drops unusable questions and fixes a pick that points nowhere", () => {
@@ -133,8 +136,14 @@ describe("stages", () => {
       structured: async () => ({
         output: {
           steps: [
-            { index: 0, level: "llm", why: "w", personChecks: false, tag: "t", example: "e", icon: "edit", alternatives: [{ level: "llm", tradeoff: "same" }, { level: "ml", tradeoff: "cheaper" }], factors: ["a", "b", "c", "d", "e"].map((label) => ({ label, from: "task" as const })) },
-            { index: 1, level: "none", why: "w", personChecks: false, tag: "t", example: "e", icon: "quality", alternatives: [], factors: [{ label: "Needs sign-off", from: "task" as const }] },
+            { index: 0, level: "llm", why: "w", personChecks: false, tag: "t", example: "e", icon: "edit", alternatives: [{ level: "llm", tradeoff: "same" }, { level: "ml", tradeoff: "cheaper" }], factors: ["a", "b", "c", "d", "e"].map((label) => ({ label, from: "task" as const, lever: "other" as const })) },
+            { index: 1, level: "none", why: "w", personChecks: false, tag: "t", example: "e", icon: "quality", alternatives: [], factors: [{ label: "Needs sign-off", from: "task" as const, lever: "audit" as const }] },
+          ],
+          factors: [
+            { lever: "accuracy", weight: 3, from: "inferred", note: "Wrong answers are serious." },
+            { lever: "accuracy", weight: 1, from: "answers", note: "A duplicate." },
+            { lever: "fairness", weight: 7.4, from: "answers", note: "Not asked, so inferred." },
+            { lever: "other", weight: 2, from: "inferred", note: "Not a factor to rate." },
           ],
           summary: "s",
           answersSummary: "a",
@@ -151,6 +160,11 @@ describe("stages", () => {
     // At most four decision factors per step.
     expect(plan.steps[0].factors).toHaveLength(4);
     expect(plan.steps[1].factors[0].label).toBe("Needs sign-off");
+    // Ratings: one per factor, weights 1 to 3, and “from answers” only for what the user answered.
+    expect(plan.factors).toEqual([
+      { lever: "accuracy", weight: 3, from: "answers", note: "Wrong answers are serious." },
+      { lever: "fairness", weight: 3, from: "inferred", note: "Not asked, so inferred." },
+    ]);
   });
 
   it("plan: fails cleanly when the planner skips a step", async () => {
@@ -172,7 +186,7 @@ describe("stages", () => {
       { name: "Draft", detail: "", level: "llm" as const, personChecks: true },
     ];
     const volume: Fact = { lever: "scale", topic: "t", question: "q", answer: "10 to 50", amount: 30, unit: "questionnaires" };
-    const { result } = await runStage({ stage: "stack", idea: IDEA, title: "t", steps, facts: [volume] }, quick, () => {});
+    const { result } = await runStage({ stage: "stack", idea: IDEA, title: "t", steps, facts: [volume], factors: [] }, quick, () => {});
     const stack = result as StackResult;
     expect(stack.items.map((i) => i.index)).toEqual([0, 1, 2]);
     // Up to three options per step, with a recommended one that exists.
@@ -182,8 +196,16 @@ describe("stages", () => {
       expect(it.options[it.recommended]).toBeDefined();
     }
     expect(stack.items[2].options.map((o) => o.model)).toContain("GPT-5 mini");
-    // Every step also says what “AI everywhere” would use, for the report.
+    // Every step also says what “AI everywhere” would use, for the report, varied as a real team would.
     for (const it of stack.items) expect(it.hasty.model).toBeTruthy();
+    expect(new Set(stack.items.map((it) => it.hasty.model)).size).toBe(3);
+    // Self-hosted and private-network options carry their infrastructure as a fixed monthly cost.
+    const selfHosted = stack.items[0].options.find((o) => o.deployment === "self-hosted");
+    expect(selfHosted?.usdPerMonthFixed).toBeGreaterThan(0);
+    expect(stack.items[2].options.find((o) => o.deployment === "private")?.usdPerMonthFixed).toBeGreaterThan(0);
+    // Compliance that likely applies, pointing only at real steps.
+    expect(stack.compliance.map((c) => c.name)).toContain("GDPR");
+    for (const c of stack.compliance) for (const i of c.steps) expect(i).toBeLessThan(steps.length);
   });
 
   it("chat: streams Nex's reply about a card, with the card sent as data", async () => {
@@ -223,8 +245,12 @@ describe("stages", () => {
         stage: "report",
         idea: IDEA,
         title: "t",
-        steps: [{ name: "Draft", level: "llm", tool: "Claude Haiku 4.5", monthly: 22.5, hastyTool: "GPT-5", hastyMonthly: 81 }],
+        steps: [
+          { name: "Draft", level: "llm", tool: "Claude Haiku 4.5", runsOn: "Amazon Bedrock", personChecks: true, monthly: 22.5, hastyTool: "GPT-5", hastyMonthly: 81 },
+          { name: "File it", level: "automation", tool: "Step Functions", runsOn: "AWS", personChecks: false, monthly: 0.01, hastyTool: "An agent", hastyMonthly: 40 },
+        ],
         totals: { nex: 197.5, hasty: 256, budget: "$500 to $2,000" },
+        compliance: ["GDPR: personal data. Action: strip it."],
         facts: [],
       },
       quick,
@@ -232,7 +258,12 @@ describe("stages", () => {
     );
     const report = result as ReportResult;
     expect(report.dimensions.map((d) => d.name)).toEqual(REPORT_DIMENSIONS);
-    expect(report.nextSteps.length).toBeGreaterThan(0);
+    expect(report.verdict).toBe("safeguards");
+    // One line per step, by index, and exactly three risks and three stages of the first 30 days.
+    expect(report.steps.map((s) => s.index)).toEqual([0, 1]);
+    expect(report.steps[1].review).toBe("");
+    expect(report.risks).toHaveLength(3);
+    expect(report.plan.map((p) => p.when)).toEqual(["Week 1", "Weeks 2–3", "Week 4"]);
   });
 
   it("scrubs personal details from the idea before any agent sees it", async () => {

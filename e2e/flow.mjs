@@ -1,4 +1,4 @@
-// Browser test for the five steps: idea → sub-steps → questions → where AI fits → tech stack.
+// Browser test for the six steps: idea → sub-steps → questions → where AI fits → tech stack → report.
 // Needs two servers:
 //   AI_FIT_CHECK_FAKE_ANALYSIS=1 npm start -- -p 3000   (fixture mode, no model call)
 //   npm start -- -p 3001                                 (no API key)
@@ -25,7 +25,12 @@ const browser = await chromium.launch();
 for (const [tag, viewport] of [['desktop', { width: 1280, height: 860 }], ['mobile', { width: 390, height: 844 }]]) {
   const page = await browser.newPage({ viewport });
   watch(page);
-  const shot = (name) => shots && page.screenshot({ path: `${shots}/${tag}-${name}.png`, fullPage: true });
+  // Every checkpoint also checks the page never scrolls sideways.
+  const shot = async (name) => {
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    if (over > 0) fail(`${tag} ${name}: the page is ${over}px wider than the screen`);
+    if (shots) await page.screenshot({ path: `${shots}/${tag}-${name}.png`, fullPage: true });
+  };
 
   // 1. Idea
   await page.goto(fixture);
@@ -82,6 +87,7 @@ for (const [tag, viewport] of [['desktop', { width: 1280, height: 860 }], ['mobi
   if (!(await card('Summarise the buyer’s requirements').isVisible())) fail('user-added step missing from the plan');
   if (await page.getByText('Receive the questionnaire').count()) fail('unticked step should not be planned');
   if (await page.getByRole('button', { name: /^Bids a month:/ }).count()) fail('the answer list should not show on the plan');
+  if (!(await page.getByText(/Nex weighed \d+ decision factors/).isVisible())) fail('step 4 should list the factors Nex weighed');
   await shot('3-plan');
   await card('Draft an answer per question').click();
   await page.locator('text=Nex recommends >> visible=true').first().waitFor();
@@ -105,22 +111,33 @@ for (const [tag, viewport] of [['desktop', { width: 1280, height: 860 }], ['mobi
   const before = await total();
   if (!/\$\d/.test(before)) fail(`no total: ${before}`);
   if (!(await page.locator('text=Review checklist in the bid tool >> visible=true').first().isVisible())) fail('the non-AI step should have a tool too');
+  if (!(await page.getByRole('heading', { name: 'Compliance to plan for' }).isVisible())) fail('compliance should show on the tech stack');
+  if (!(await page.locator('text=GDPR >> visible=true').first().isVisible())) fail('GDPR should be listed');
   await shot('4-stack');
   await card('Draft an answer per question').click();
   await page.locator('text=/runs a month ×/ >> visible=true').first().waitFor();
+  // A private-network model carries its GPU endpoint as a fixed monthly cost.
+  if (!(await page.locator('text=Private cloud network >> visible=true').first().isVisible())) fail('deployment tags missing');
   await page.locator('label:visible', { hasText: 'GPT-5 mini' }).first().click();
   await page.waitForFunction((b) => document.querySelector('#cost-title + p')?.textContent !== b, before);
   await shot('4b-stack-open');
   console.log(`${tag}: ${before.replace(/\s+/g, ' ')} → ${(await total()).replace(/\s+/g, ' ')} with GPT-5 mini · ${await page.getByText(/your budget/i).first().innerText()}`);
 
-  // 6. The report: Nex's plan against AI everywhere, with the money computed by the page.
+  // 6. The report: a verdict, the blueprint, the cost reveal, the factor treemap, trade-offs, risks and 30 days.
   await page.getByRole('button', { name: 'Generate the report' }).click();
-  await page.getByRole('heading', { name: /fraction of the cost/ }).waitFor({ timeout: 15_000 });
-  for (const text of ['Running cost, per month', 'Beyond cost: management, tech and risk', 'Risks of AI everywhere', 'Next steps']) {
+  await page.getByRole('heading', { name: /strong fit for targeted AI/ }).waitFor({ timeout: 15_000 });
+  for (const text of ['Pilot with safeguards', 'Your AI blueprint', 'Different price tag.', 'factors shaped this plan', 'Why this architecture wins', 'things to get right', 'Your first 30 days']) {
     if (!(await page.getByText(text).first().isVisible())) fail(`report is missing “${text}”`);
   }
   const saving = await page.getByText(/Nex’s plan saves/).innerText();
   if (!/saves \$[\d,.]+ a month \(\d+%\)/.test(saving)) fail(`no saving: ${saving}`);
+  // The blueprint: pick another step and open its technical details.
+  await page.getByRole('list', { name: 'Steps in the order the work flows' }).getByRole('button').filter({ hasText: 'Find past approved answers' }).click();
+  await page.getByText('Technical details').click();
+  await page.locator('text=Amazon Titan Text Embeddings V2 (Search model) >> visible=true').waitFor();
+  // The treemap (or the ranked list on phones): pick a factor and see where it decided.
+  await page.locator('[aria-label="Decision factors by influence"]:visible').getByRole('button').first().click();
+  await page.getByText('Where it decided').waitFor();
   await shot('5-report');
   console.log(`${tag}: ${saving.split('.')[0]}`);
 

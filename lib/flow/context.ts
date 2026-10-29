@@ -35,10 +35,10 @@ export function cardContext({
   if (plan.alternatives.length) lines.push(`Other levels: ${plan.alternatives.map((a) => `${LEVELS[a.level].name} (${a.tradeoff})`).join("; ")}`);
   if (option) {
     lines.push(
-      `Tool or model in use: ${option.model} (${option.kind}) on ${option.hosting}`,
+      `Tool or model in use: ${option.model} (${option.kind}) on ${option.hosting}, deployed as ${option.deployment}, ${option.build === "ready" ? "ready-made" : "custom build"}`,
       `When: ${option.when}`,
       `Why this tool: ${option.why}`,
-      `Cost inputs: ${option.runsPerMonth} runs a month, ${option.inputTokens} input and ${option.outputTokens} output tokens per run, $${option.usdPerMillionInput}/$${option.usdPerMillionOutput} per million tokens, $${option.usdPerRunOther} other per run`,
+      `Cost inputs: ${option.runsPerMonth} runs a month, ${option.inputTokens} input and ${option.outputTokens} output tokens per run, $${option.usdPerMillionInput}/$${option.usdPerMillionOutput} per million tokens, $${option.usdPerRunOther} other per run, $${option.usdPerMonthFixed} a month fixed infrastructure${option.infraNote ? ` (${option.infraNote})` : ""}`,
       `Estimated cost: ${exactUsd(optionMonthly(option))} a month (${option.priceNote})`
     );
     if (others.length) lines.push(`Other options: ${others.map((o) => `${o.model} (${exactUsd(optionMonthly(o))} a month)`).join("; ")}`);

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { LEVER_IDS, type Question } from "@/lib/flow/questions";
+import { LEVER_IDS, type LeverId, type Question } from "@/lib/flow/questions";
 import type { StepIcon } from "@/components/ui/Icon";
 import { LEVEL_IDS, type Level } from "@/lib/levels";
 
@@ -48,6 +48,18 @@ export interface Source {
 export interface DecisionFactor {
   label: string;
   from: "answers" | "task";
+  /** The decision factor (lever) it belongs to; "other" for something about the work itself. */
+  lever: LeverId;
+}
+
+/** How much one decision factor shaped the whole plan, in Nex's judgment (not a measurement). */
+export interface FactorRating {
+  lever: LeverId;
+  /** 3 decided levels or tools, 2 shaped them, 1 checked with little effect. */
+  weight: 1 | 2 | 3;
+  /** Settled by the user's answers, or inferred by Nex from the idea. */
+  from: "answers" | "inferred";
+  note: string;
 }
 
 /** Another level that would also work for a step, with what it trades. */
@@ -71,11 +83,24 @@ export interface PlanResult {
     /** The decision factors that settled the level, as short tags. */
     factors: DecisionFactor[];
   }[];
+  /** Every factor that bears on the idea, rated. */
+  factors: FactorRating[];
   summary: string;
   /** What the user's answers add up to, in a sentence. */
   answersSummary: string;
   sources: Source[];
 }
+
+/** Where an option runs, from least to most infrastructure of your own. */
+export const DEPLOYMENTS = ["saas", "api", "managed", "private", "self-hosted"] as const;
+export type Deployment = (typeof DEPLOYMENTS)[number];
+export const DEPLOYMENT_NAMES: Record<Deployment, string> = {
+  saas: "Existing tool",
+  api: "Public API",
+  managed: "Managed, in your cloud",
+  private: "Private cloud network",
+  "self-hosted": "Self-hosted",
+};
 
 /** One way to build a step: a tool, service or model, where it runs, and its cost inputs. */
 export interface StackOption {
@@ -83,6 +108,9 @@ export interface StackOption {
   kind: string;
   when: string;
   hosting: string;
+  deployment: Deployment;
+  /** Ready-made (an existing product, connector or API, configured) or custom code the team maintains. */
+  build: "ready" | "custom";
   why: string;
   runsPerMonth: number;
   inputTokens: number;
@@ -90,7 +118,21 @@ export interface StackOption {
   usdPerMillionInput: number;
   usdPerMillionOutput: number;
   usdPerRunOther: number;
+  /** Infrastructure the option needs whatever the volume: GPU servers, a private endpoint, seats. */
+  usdPerMonthFixed: number;
+  /** What the fixed cost pays for; empty when there is none. */
+  infraNote: string;
   priceNote: string;
+}
+
+/** A law, standard or policy that likely applies, with what to do about it. Not legal advice. */
+export interface ComplianceItem {
+  name: string;
+  applies: string;
+  action: string;
+  /** Sub-step indexes it touches. */
+  steps: number[];
+  lever: LeverId;
 }
 
 /** A step's top options (up to three), with the one Nex recommends. */
@@ -111,13 +153,25 @@ export interface ReportDimension {
   better: "nex" | "hasty" | "same";
 }
 
-/** Step 6: Nex's plan against "AI everywhere", in words. The figures are computed by the app. */
+export type Verdict = "pilot" | "safeguards" | "rethink" | "no-ai";
+
+/** Step 6: the decision report, in words. Every figure on it is computed by the app. */
 export interface ReportResult {
+  verdict: Verdict;
   headline: string;
-  summary: string;
+  subline: string;
+  /** The single biggest thing to get right. */
+  caution: string;
+  /** What Nex says to the manager. */
+  nexLine: string;
+  /** Per planned step, by sub-step index: what happens, and who reviews it (empty when nobody needs to). */
+  steps: { index: number; what: string; review: string }[];
   dimensions: ReportDimension[];
-  hastyRisks: string[];
-  nextSteps: string[];
+  bottomLine: string;
+  risks: { title: string; risk: string; action: string; consider: string }[];
+  /** A proposed first 30 days, in three stages. */
+  plan: { when: string; goal: string; tasks: string[] }[];
+  assumptions: string[];
 }
 
 /** Step 5's result. Costs are inputs; the app computes the totals (lib/flow/cost.ts). */
@@ -125,6 +179,7 @@ export interface StackResult {
   items: StackItem[];
   glue: { pattern: string; tools: string; why: string };
   fixedCosts: { item: string; usdPerMonth: number; why: string }[];
+  compliance: ComplianceItem[];
   summary: string;
   sources: Source[];
 }
@@ -144,6 +199,17 @@ const facts = z
     })
   )
   .max(MAX_QUESTIONS);
+const ratings = z
+  .array(
+    z.object({
+      lever: z.enum(LEVER_IDS),
+      weight: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+      from: z.enum(["answers", "inferred"]),
+      note: z.string().max(160),
+    })
+  )
+  .max(LEVER_IDS.length)
+  .default([]);
 
 export const NexRequestSchema = z.discriminatedUnion("stage", [
   z.object({ stage: z.literal("split"), idea }),
@@ -155,6 +221,8 @@ export const NexRequestSchema = z.discriminatedUnion("stage", [
     title,
     steps: z.array(step.extend({ level: z.enum(LEVEL_IDS), personChecks: z.boolean() })).min(1).max(MAX_STEPS),
     facts,
+    /** The planner's factor ratings, so the stack honours what Nex inferred as well as what was asked. */
+    factors: ratings,
   }),
   z.object({
     stage: z.literal("report"),
@@ -167,6 +235,8 @@ export const NexRequestSchema = z.discriminatedUnion("stage", [
           name: z.string().trim().min(1).max(STEP_NAME_MAX),
           level: z.enum(LEVEL_IDS),
           tool: z.string().max(120),
+          runsOn: z.string().max(120),
+          personChecks: z.boolean(),
           monthly: z.number(),
           hastyTool: z.string().max(120),
           hastyMonthly: z.number(),
@@ -175,6 +245,7 @@ export const NexRequestSchema = z.discriminatedUnion("stage", [
       .min(1)
       .max(MAX_STEPS),
     totals: z.object({ nex: z.number(), hasty: z.number(), budget: z.string().max(120) }),
+    compliance: z.array(z.string().max(200)).max(5).default([]),
     facts,
   }),
   z.object({

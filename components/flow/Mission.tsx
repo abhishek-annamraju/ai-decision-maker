@@ -7,11 +7,13 @@ import { Nex } from "@/components/nex/Nex";
 import { AnswerCards } from "@/components/flow/AnswerCards";
 import { Icon, type IconName } from "@/components/ui/Icon";
 import { budgetFit, stackCost, usd } from "@/lib/flow/cost";
-import { budgetCapOf, budgetTextOf, isAnswered } from "@/lib/flow/questions";
+import { budgetCapOf, isAnswered } from "@/lib/flow/questions";
 import { chosenSteps, levelOf, sessionFacts, type Session } from "@/lib/flow/store";
 import { LEVEL_IDS, LEVELS, usesModel } from "@/lib/levels";
 import type { NexEmotion } from "@/lib/nex";
 import { LEVEL_CLASSES } from "@/lib/theme";
+
+const VERDICT_LABELS = { pilot: "Ready to pilot", safeguards: "With safeguards", rethink: "Rethink", "no-ai": "No AI needed" };
 
 /** One part of the summary: a greyed heading until its step is reached, then filled with what was decided. */
 function Part({
@@ -31,7 +33,7 @@ function Part({
 }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className={clsx("border-t pt-3", !reached && "opacity-50")}>
+    <section aria-labelledby={id} className={clsx("border-t pt-2.5", !reached && "opacity-50")}>
       <h3 id={id} className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-muted">
         <Icon name={icon} size={14} className={reached ? "text-accent" : undefined} />
         {onOpen ? (
@@ -49,10 +51,10 @@ function Part({
 }
 
 /**
- * The running summary beside every step: what the idea is about and how the plan has evolved so far,
- * in the agents' own words (Nex's read of the idea, what the answers add up to, the plan's and the
- * stack's summaries) next to the facts (the sub-steps kept, the levels, the cost). Each part fills in as its step
- * is done, and is a shortcut back to it. On phones it folds away under the title.
+ * The running summary beside every step: what the idea is about (Nex's one-line read) and how the plan
+ * has evolved, as facts rather than prose: the sub-steps and their levels, the answers, the cost against
+ * the budget and the verdict. Each part fills in as its step is done, and is a shortcut back to it. On
+ * phones it folds away under the title.
  */
 export function Mission({
   idea,
@@ -80,17 +82,36 @@ export function Mission({
   const cost = session.stack ? stackCost(session.stack, session.toolPicks) : null;
   const fit = cost ? budgetFit(cost.total, budgetCapOf(facts)) : null;
 
+  const early = session.at === "steps" || session.at === "questions";
   const parts = (
-    <div className="grid gap-3">
+    <div className="grid gap-2.5">
       <Part icon="form" title="Sub-steps" status={`${kept.length} kept`} reached onOpen={() => onStep("steps")}>
-        <ul className="grid gap-0.5 text-xs">
-          {kept.map((s, i) => (
-            <li key={`${i}-${s.name}`} className="flex min-w-0 items-center gap-1.5">
-              <Icon name={s.icon} size={12} className="shrink-0 text-muted" />
-              <span className="truncate">{s.name}</span>
-            </li>
-          ))}
-        </ul>
+        {/* While choosing, the names; once planned, one dot per step in its level's colour. */}
+        {early || !plan ? (
+          <ul className="grid gap-0.5 text-xs">
+            {kept.map((s, i) => (
+              <li key={`${i}-${s.name}`} className="flex min-w-0 items-center gap-1.5">
+                <Icon name={s.icon} size={12} className="shrink-0 text-muted" />
+                <span className="truncate">{s.name}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <ol className="flex flex-wrap gap-1" aria-label="Sub-steps by level">
+            {kept.map((s, i) => (
+              <li
+                key={`${i}-${s.name}`}
+                title={`${s.name}: ${LEVELS[levels[i]]?.name}`}
+                className={clsx("grid size-5 place-items-center rounded-full text-[0.65rem] font-bold text-white", LEVEL_CLASSES[levels[i] ?? "none"].solid)}
+              >
+                {i + 1}
+                <span className="sr-only">
+                  {s.name}: {LEVELS[levels[i]]?.name}
+                </span>
+              </li>
+            ))}
+          </ol>
+        )}
       </Part>
 
       <Part
@@ -100,13 +121,11 @@ export function Mission({
         reached={!!session.questions}
         onOpen={session.questions && session.at !== "questions" ? () => onQuestion(0) : undefined}
       >
-        {/* The full list while answering; after planning, Nex's one-line read of what they add up to. */}
-        {plan?.answersSummary && session.at !== "questions" && <p className="text-xs">{plan.answersSummary}</p>}
         {session.questions && session.at === "questions" && (
           <AnswerCards
             questions={session.questions}
             answers={session.answers}
-            current={session.at === "questions" ? Math.min(session.question, session.questions.length - 1) : undefined}
+            current={Math.min(session.question, session.questions.length - 1)}
             onPick={onQuestion}
           />
         )}
@@ -121,37 +140,31 @@ export function Mission({
                 return n ? <span key={id} className={clsx("h-full rounded-full", LEVEL_CLASSES[id].solid)} style={{ flexGrow: n }} /> : null;
               })}
             </div>
-            <p className="mt-1.5 text-xs">{plan.summary}</p>
-            {picked > 0 && (
-              <p className="mt-1 text-xs font-semibold text-accent">
-                {picked} changed by you ({LEVEL_IDS.flatMap((id) => {
-                  const n = levels.filter((l) => l === id).length;
-                  return n ? [`${n} ${LEVELS[id].name}`] : [];
-                }).join(", ")})
-              </p>
-            )}
+            {picked > 0 && <p className="mt-1 text-xs font-semibold text-accent">{picked} changed by you</p>}
           </>
         )}
       </Part>
 
-      <Part icon="chip" title="Tech stack" reached={!!cost} onOpen={cost && session.at !== "stack" ? () => onStep("stack") : undefined}>
-        {cost && (
-          <>
-            <p className="text-xs">
-              <span className="font-mono text-sm font-semibold">{usd(cost.total)}</span> a month
-              {fit && (
-                <span className={clsx("ml-1 font-semibold", fit.fits ? "text-success" : "text-danger")}>
-                  · {fit.fits ? "fits" : "over"} the budget ({budgetTextOf(facts)})
-                </span>
-              )}
-            </p>
-            <p className="mt-1 text-xs">{session.stack!.summary}</p>
-          </>
+      <Part
+        icon="chip"
+        title="Tech stack"
+        status={cost ? `${usd(cost.total)}/mo` : undefined}
+        reached={!!cost}
+        onOpen={cost && session.at !== "stack" ? () => onStep("stack") : undefined}
+      >
+        {fit && (
+          <p className={clsx("inline-flex items-center gap-1 text-xs font-semibold", fit.fits ? "text-success" : "text-danger")}>
+            <Icon name={fit.fits ? "check" : "risk"} size={12} /> {fit.fits ? "Fits" : "Over"} the budget
+          </p>
         )}
       </Part>
-      <Part icon="document" title="Report" reached={!!session.report} onOpen={session.report && session.at !== "report" ? () => onStep("report") : undefined}>
-        {session.report && <p className="text-xs">{session.report.headline}</p>}
-      </Part>
+      <Part
+        icon="document"
+        title="Report"
+        status={session.report ? VERDICT_LABELS[session.report.verdict] : undefined}
+        reached={!!session.report}
+        onOpen={session.report && session.at !== "report" ? () => onStep("report") : undefined}
+      />
     </div>
   );
 
@@ -162,10 +175,11 @@ export function Mission({
         <div className="min-w-0 flex-1">
           <p className="text-xs font-semibold uppercase tracking-wider text-muted">Your mission</p>
           <p className="mt-1 text-balance font-display text-lg font-semibold leading-tight">{session.title}</p>
-          {session.about && <p className="mt-1.5 text-sm text-foreground/85">{session.about}</p>}
-          <p className="mt-1 text-xs text-muted">
-            <span className="sr-only">Your words: </span>“{idea}”
-          </p>
+          {session.about && (
+            <p className="mt-1 line-clamp-2 text-xs text-foreground/80" title={idea}>
+              {session.about}
+            </p>
+          )}
           <p className="mt-2 flex flex-wrap items-center gap-2 text-xs">
             {fixture && <span className="rounded-full bg-[var(--warning-soft)] px-2 py-0.5 font-semibold text-warning">Test data, not a live plan</span>}
             <Link href="/" className="text-muted underline underline-offset-2 hover:text-foreground">

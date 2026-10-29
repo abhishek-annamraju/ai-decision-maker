@@ -8,7 +8,7 @@ import { DecisionCard, DecisionGrid, FactorTags, LevelBadge, WhyPanel } from "@/
 import { LevelMix } from "@/components/flow/LevelMix";
 import { Sources } from "@/components/flow/Sources";
 import { cardContext } from "@/lib/flow/context";
-import type { Fact } from "@/lib/flow/questions";
+import { FACTORS, type Fact } from "@/lib/flow/questions";
 import type { ChatChange, PlanResult } from "@/lib/flow/schema";
 import { LEVELS, usesModel, type Level } from "@/lib/levels";
 
@@ -159,6 +159,36 @@ export function WhereAI({
           );
         })}
       </DecisionGrid>
+
+      {plan.factors?.length > 0 && (
+        <section aria-labelledby="weighed-title" className="rounded-2xl border bg-surface/90 p-3 backdrop-blur">
+          <h3 id="weighed-title" className="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold">
+            Nex weighed {plan.factors.length} decision factors
+            <span className="text-xs font-normal text-muted">
+              {plan.factors.filter((f) => f.from === "answers").length} from your answers, the rest inferred from the idea
+            </span>
+          </h3>
+          <ul className="mt-2 flex flex-wrap gap-1.5">
+            {plan.factors.map((f) => (
+              <li
+                key={f.lever}
+                title={f.note}
+                className={clsx(
+                  "inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium",
+                  f.weight === 3 ? "bg-heat-3 text-white" : f.weight === 2 ? "bg-heat-2" : "bg-heat-1 ring-1 ring-border"
+                )}
+              >
+                <Icon name={f.from === "answers" ? "chat" : "idea"} size={11} />
+                {FACTORS[f.lever].name}
+                <span className="sr-only">
+                  {" "}
+                  ({f.weight === 3 ? "decisive" : f.weight === 2 ? "shaped it" : "checked"}, {f.from === "answers" ? "from your answers" : "inferred"}): {f.note}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <Sources sources={plan.sources} />
 

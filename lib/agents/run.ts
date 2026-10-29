@@ -7,6 +7,7 @@ import { questioner, questionerMessage } from "@/lib/agents/questioner";
 import { reporter, reporterMessage } from "@/lib/agents/reporter";
 import { researcher, researchMessage } from "@/lib/agents/researcher";
 import { splitter, splitterMessage } from "@/lib/agents/splitter";
+import { cleanRatings, ratingLines } from "@/lib/flow/factors";
 import { SINGLE_CHOICE_LEVERS, budgetCapOf, budgetTextOf, factLines, mistakesAreSerious, volumeOf, type Question } from "@/lib/flow/questions";
 import { MAX_QUESTIONS, MAX_STEPS, type NexEvent, type NexRequest, type Source, type StageResult } from "@/lib/flow/schema";
 import { usesModel } from "@/lib/levels";
@@ -161,16 +162,28 @@ export async function runStage(
 
   if (req.stage === "report") {
     const facts = req.facts.map((f) => ({ ...f, question: redactPII(f.question), answer: redactPII(f.answer) }));
-    const steps = req.steps.map((s) => ({ ...s, name: redactPII(s.name) }));
-    const { output, model } = await structured(callers, reporter, reporterMessage(project, steps, req.totals, factLines(facts)));
+    const steps = req.steps.map((s, index) => ({ index, ...s, name: redactPII(s.name) }));
+    const { output, model } = await structured(
+      callers,
+      reporter,
+      reporterMessage(project, steps, req.totals, req.compliance.map(redactPII), factLines(facts))
+    );
     if (output.dimensions.length === 0) throw new AgentError("failed", "The reporter agent didn’t compare anything. Please try again.");
+    // One line per planned step, in order; a step the agent skipped just has no extra words.
+    const byIndex = new Map(output.steps.map((s) => [s.index, s]));
     return {
       result: scrub({
+        verdict: output.verdict,
         headline: output.headline,
-        summary: output.summary,
+        subline: output.subline,
+        caution: output.caution,
+        nexLine: output.nexLine,
+        steps: steps.map((_, i) => ({ index: i, what: byIndex.get(i)?.what ?? "", review: byIndex.get(i)?.review ?? "" })),
         dimensions: output.dimensions.slice(0, 8),
-        hastyRisks: output.hastyRisks.slice(0, 3),
-        nextSteps: output.nextSteps.slice(0, 4),
+        bottomLine: output.bottomLine,
+        risks: output.risks.slice(0, 3),
+        plan: output.plan.slice(0, 3).map((p) => ({ ...p, tasks: p.tasks.slice(0, 3) })),
+        assumptions: output.assumptions.slice(0, 3),
       }),
       model,
     };
@@ -208,7 +221,16 @@ export async function runStage(
       const factors = p.factors.filter((f) => f.label.trim()).slice(0, 4);
       return { level: p.level, why: p.why, personChecks: p.personChecks || (serious && usesModel(p.level)), tag: p.tag, example: p.example, icon: p.icon, alternatives, factors };
     });
-    return { result: scrub({ steps: planned, summary: output.summary, answersSummary: output.answersSummary, sources: uniqueSources(research.sources) }), model };
+    return {
+      result: scrub({
+        steps: planned,
+        factors: cleanRatings(output.factors, facts),
+        summary: output.summary,
+        answersSummary: output.answersSummary,
+        sources: uniqueSources(research.sources),
+      }),
+      model,
+    };
   }
 
   const plannedSteps: PlannedStep[] = req.steps.map((s, i) => ({ name: steps[i].name, level: s.level, personChecks: s.personChecks }));
@@ -230,6 +252,7 @@ export async function runStage(
       project,
       plannedSteps,
       lines,
+      ratingLines(req.factors),
       volume ? `About ${volume.amount.toLocaleString("en-US")} ${volume.unit} a month` : "Not given: assume a typical volume for this kind of idea and say so in priceNote.",
       cap === null ? budget : `${budget} (at most $${cap.toLocaleString("en-US")} a month)`,
       research.notes
@@ -244,8 +267,19 @@ export async function runStage(
     });
   if (items.length !== plannedSteps.length) throw new AgentError("failed", "The architect agent missed a step. Please try again.");
   items.sort((a, b) => a.index - b.index);
+  const compliance = output.compliance
+    .filter((c) => c.name.trim())
+    .slice(0, 5)
+    .map((c) => ({ ...c, steps: [...new Set(c.steps)].filter((i) => Number.isInteger(i) && i >= 0 && i < plannedSteps.length).sort((a, b) => a - b) }));
   return {
-    result: scrub({ items, glue: output.glue, fixedCosts: output.fixedCosts.slice(0, 4), summary: output.summary, sources: uniqueSources(research.sources) }),
+    result: scrub({
+      items,
+      glue: output.glue,
+      fixedCosts: output.fixedCosts.slice(0, 4),
+      compliance,
+      summary: output.summary,
+      sources: uniqueSources(research.sources),
+    }),
     model,
   };
 }

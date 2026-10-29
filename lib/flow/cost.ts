@@ -2,16 +2,20 @@ import type { StackItem, StackOption, StackResult } from "@/lib/flow/schema";
 
 const safe = (n: number) => (Number.isFinite(n) && n > 0 ? n : 0);
 
-/**
- * One option's monthly running cost: runs × (token cost + any per-run service price). The agent supplies
- * the inputs; the arithmetic always happens here, so the total on screen is never a model's guess.
- */
-export function optionMonthly(option: StackOption): number {
+/** The part of an option's cost that grows with use: runs × (token cost + any per-run service price). */
+export function usageMonthly(option: StackOption): number {
   const perRun =
     (safe(option.inputTokens) * safe(option.usdPerMillionInput) + safe(option.outputTokens) * safe(option.usdPerMillionOutput)) / 1_000_000 +
     safe(option.usdPerRunOther);
   return safe(option.runsPerMonth) * perRun;
 }
+
+/**
+ * One option's monthly running cost: usage plus the infrastructure it needs whatever the volume (GPU
+ * servers, a private endpoint, seats). The agent supplies the inputs; the arithmetic always happens
+ * here, so the total on screen is never a model's guess.
+ */
+export const optionMonthly = (option: StackOption): number => usageMonthly(option) + safe(option.usdPerMonthFixed);
 
 /** Which option of a step is in use: the user's pick, else Nex's recommendation. */
 export function chosenIndex(item: StackItem, pick?: number): number {

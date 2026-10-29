@@ -139,7 +139,7 @@ export const useFlowStore = create<FlowState>()(
     // Per tab: a refresh keeps the plan, a new tab starts fresh. Works the same without storage.
     {
       name: "ai-fit-check-flow",
-      version: 6,
+      version: 7,
       storage: createJSONStorage(() => sessionStorage),
       // Sessions from an older shape are simply dropped: the idea plans again.
       migrate: () => ({ sessions: {} }) as unknown as FlowState,

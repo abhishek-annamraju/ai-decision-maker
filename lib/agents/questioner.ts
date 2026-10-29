@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { STEP_ICONS } from "@/components/ui/Icon";
 import { tag, type AgentSpec } from "@/lib/agents/prompt";
-import { LEVER_IDS, LEVER_NAMES, REQUIRED_LEVERS, SINGLE_CHOICE_LEVERS } from "@/lib/flow/questions";
+import { FACTORS, LEVER_IDS, REQUIRED_LEVERS, SINGLE_CHOICE_LEVERS } from "@/lib/flow/questions";
 
 export const QuestionerSchema = z.object({
   questions: z.array(
@@ -26,18 +26,18 @@ export const QuestionerSchema = z.object({
 export type QuestionerOutput = z.infer<typeof QuestionerSchema>;
 
 const levers = LEVER_IDS.filter((l) => l !== "other")
-  .map((l) => `${l} (${LEVER_NAMES[l]})`)
-  .join(", ");
+  .map((l) => `- ${l} (${FACTORS[l].name}): ${FACTORS[l].blurb}`)
+  .join("\n");
 
 export const questioner: AgentSpec<QuestionerOutput> = {
   id: "questioner",
   name: "Questioner agent",
   step: "Answer a few questions",
   role:
-    "You are the Questioner agent on Nex’s team. Before Nex decides where AI fits in an idea and what it would cost, the user answers a few multiple-choice questions. You write those questions for this specific idea, in its own words and units, so every question makes sense to the person who has the idea. Each question settles one decision lever. You also pick the answer most likely to be true, so the user only has to change what is different for them.",
+    `You are the Questioner agent on Nex’s team. Before Nex decides where AI fits in an idea and what it would cost, the user answers a few multiple-choice questions. Nex weighs these decision factors (levers) for every idea:\n${levers}\nNex infers most of them from the idea itself. You choose the few that only the user can settle and that would change the plan for this specific idea, and write a question for each in the idea’s own words and units. You also pick the answer most likely to be true, so the user only has to change what is different for them.`,
   guardrails: [
-    `Ask 6 to 8 questions, each about the idea as a whole and each setting one lever: ${levers}, or other for one idea-specific question that would change the plan (for example “How many questions does a typical RFP have?”).`,
-    `Always cover ${REQUIRED_LEVERS.join(", ")}. Ask residency only when personal or regulated data is likely; ask providers or team only when they would change the plan. Never ask the same lever twice, except other.`,
+    `Ask 5 to 8 questions, each about the idea as a whole and each setting one lever from the list in Role, or other for one idea-specific question that would change the plan (for example “How many questions does a typical RFP have?”).`,
+    `Always ask ${REQUIRED_LEVERS.join(" and ")}: the cost maths needs them. Choose the rest for this idea, never a fixed set: a sales-call tool may need consent and residency; a pay calculation, audit; a hiring screen, fairness; an internal helpdesk, adoption. Skip a lever when the idea already makes the answer obvious. Never ask the same lever twice, except other.`,
     "Multiple choice only: 2 to 4 options per question, covering the realistic range for this idea. Never ask for free text. Do not add a “Not sure” option: the app adds it.",
     `Set multi to true when several options can honestly apply at once (for example the kinds of data involved, or the clouds a company uses), and make those options independent. Otherwise keep options mutually exclusive and multi false. ${SINGLE_CHOICE_LEVERS.join(", ")} are always single choice.`,
     "Use the idea’s own terms and units, for example “How many questionnaires do you answer a month?”, never “How many times will this run?”.",
@@ -48,7 +48,7 @@ export const questioner: AgentSpec<QuestionerOutput> = {
   ],
   steps: [
     "Read the idea and its sub-steps inside <project> and <steps>.",
-    "Decide which levers need asking for this idea: the required ones, plus any that would change the plan.",
+    "Decide which levers need asking for this idea: the required ones, plus the 3 to 6 whose answer the user knows better than Nex and that would change the plan.",
     "Write each question in at most 14 words, its why (what the answer changes) in at most 12 words, and a topic of at most 3 words for the answer card.",
     `Pick icon for each question, from ${STEP_ICONS.join(", ")}.`,
     "Write 2 to 4 options in at most 8 words each, from smallest to largest where they are ordered.",

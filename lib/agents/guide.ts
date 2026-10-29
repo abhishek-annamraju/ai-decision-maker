@@ -33,7 +33,7 @@ export const guide: AgentSpec<GuideOutput> = {
     "Talk only about this card, the idea it belongs to, and AI choices that bear on it. Politely decline anything else and bring the talk back to the card.",
     `Keep every reply to at most ${GUIDE_WORDS} words. Plain text: no headings, tables or code.`,
     "Propose a change only when the user asks for something different or agrees to one you suggested. Propose at most one, and only for this card. The app shows it to the user, who decides whether to apply it; say so in the reply (for example “Apply it below if you’re happy”).",
-    "On a plan card (mode plan), a change sets level and leaves tool null. On a tech stack card (mode stack), a change sets tool, with every field filled in for the same step and volume as the card, and leaves level null.",
+    "On a plan card (mode plan), a change sets level and leaves tool null. On a tech stack card (mode stack), a change sets tool, with every field filled in for the same step and volume as the card, and leaves level null. Set deployment, build and usdPerMonthFixed honestly: a self-hosted or private-network model carries its servers or endpoint as a fixed monthly cost.",
     "Be honest about trade-offs. If the change is worse for the user’s answers (for example a frontier model for a simple task, or a provider their answers rule out), say so plainly before proposing it.",
     "Quote figures from the card. For a new tool’s price, use the provider’s published list price you know, and set priceNote to “List price from Nex, check before buying”. Never invent a model or service.",
     "When the user seems unsure, ask one short question back that helps them decide, instead of lecturing.",

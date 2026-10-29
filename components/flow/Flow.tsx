@@ -17,7 +17,7 @@ import { Working } from "@/components/flow/Working";
 import { FIXTURE_MODEL } from "@/lib/agents/fixture";
 import { budgetCapOf, budgetTextOf, firstUnanswered } from "@/lib/flow/questions";
 import { chosenOption, hastyCost, stackCost } from "@/lib/flow/cost";
-import type { AskResult, NexEvent, PlanResult, ReportResult, SplitResult, StackResult } from "@/lib/flow/schema";
+import { DEPLOYMENT_NAMES, type AskResult, type NexEvent, type PlanResult, type ReportResult, type SplitResult, type StackResult } from "@/lib/flow/schema";
 import {
   chosenSteps,
   newSession,
@@ -169,6 +169,7 @@ export function Flow({ idea }: { idea: string }) {
           title: session.title,
           steps: stepsIn.map((s, i) => ({ ...s, level: levels[i], personChecks: plan.steps[i].personChecks })),
           facts,
+          factors: plan.factors ?? [],
         }}
         rows={names}
         onDone={(e) => update((s) => ({ ...s, stack: e.result as StackResult, model: e.model || s.model }))}
@@ -207,15 +208,21 @@ export function Flow({ idea }: { idea: string }) {
           stage: "report",
           idea,
           title: session.title,
-          steps: stack.items.map((it, i) => ({
-            name: names[it.index],
-            level: levels[it.index],
-            tool: chosenOption(it, session.toolPicks[it.index]).model,
-            monthly: round2(nex.items[i]),
-            hastyTool: it.hasty.model,
-            hastyMonthly: round2(hasty.items[i]),
-          })),
+          steps: stack.items.map((it, i) => {
+            const o = chosenOption(it, session.toolPicks[it.index]);
+            return {
+              name: names[it.index],
+              level: levels[it.index],
+              tool: o.model,
+              runsOn: `${o.hosting} (${DEPLOYMENT_NAMES[o.deployment] ?? o.deployment})`,
+              personChecks: session.plan!.steps[it.index]?.personChecks ?? false,
+              monthly: round2(nex.items[i]),
+              hastyTool: it.hasty.model,
+              hastyMonthly: round2(hasty.items[i]),
+            };
+          }),
           totals: { nex: round2(nex.total), hasty: round2(hasty.total), budget: budgetTextOf(facts) || "Not given" },
+          compliance: (stack.compliance ?? []).map((c) => `${c.name}: ${c.applies} Action: ${c.action}`.slice(0, 200)),
           facts,
         }}
         onDone={(e) => update((s) => ({ ...s, report: e.result as ReportResult }))}
@@ -227,6 +234,7 @@ export function Flow({ idea }: { idea: string }) {
       <Report
         steps={stepsIn}
         levels={levels}
+        plan={session.plan}
         stack={session.stack}
         picks={session.toolPicks}
         report={session.report}

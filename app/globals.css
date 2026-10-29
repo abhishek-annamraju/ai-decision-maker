@@ -40,6 +40,12 @@
   --cost-2: #5a6b80;
   --cost-3: #9aa7b6;
 
+  /* Decision-factor weight (the report's treemap): one teal hue, light to dark = checked to decisive.
+     Text on --heat-3 is white (4.9:1); on the lighter two it is --foreground. */
+  --heat-1: #e6f2f1;
+  --heat-2: #a9d5d1;
+  --heat-3: #2b7f7b;
+
   &.dark {
     color-scheme: dark;
     --background: #12161c;
@@ -70,6 +76,10 @@
     --cost-1: #e8ecf2;
     --cost-2: #a9b4c3;
     --cost-3: #6b7a8f;
+
+    --heat-1: #1d2b2c;
+    --heat-2: #2c5552;
+    --heat-3: #5cc4bf;
   }
 }
 
@@ -96,6 +106,9 @@
   --color-cost-1: var(--cost-1);
   --color-cost-2: var(--cost-2);
   --color-cost-3: var(--cost-3);
+  --color-heat-1: var(--heat-1);
+  --color-heat-2: var(--heat-2);
+  --color-heat-3: var(--heat-3);
   --font-display: var(--font-display);
   --font-sans: var(--font-sans);
   --font-mono: var(--font-mono);

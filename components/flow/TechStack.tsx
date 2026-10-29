@@ -8,9 +8,9 @@ import { Icon } from "@/components/ui/Icon";
 import { DecisionCard, DecisionGrid, ToolBadge, WhyPanel } from "@/components/flow/DecisionCard";
 import { Sources } from "@/components/flow/Sources";
 import { cardContext } from "@/lib/flow/context";
-import { budgetFit, chosenIndex, exactUsd, optionMonthly, stackCost, usd } from "@/lib/flow/cost";
-import type { Fact } from "@/lib/flow/questions";
-import type { ChatChange, PlanResult, StackOption, StackResult } from "@/lib/flow/schema";
+import { budgetFit, chosenIndex, exactUsd, optionMonthly, stackCost, usageMonthly, usd } from "@/lib/flow/cost";
+import { FACTORS, type Fact } from "@/lib/flow/questions";
+import { DEPLOYMENT_NAMES, type ChatChange, type PlanResult, type StackOption, type StackResult } from "@/lib/flow/schema";
 import { LEVELS, type Level } from "@/lib/levels";
 import { LEVEL_CLASSES } from "@/lib/theme";
 
@@ -23,9 +23,25 @@ function working(o: StackOption): string {
   if (o.inputTokens > 0) parts.push(`${n(o.inputTokens)} input tokens × $${o.usdPerMillionInput} per million`);
   if (o.outputTokens > 0) parts.push(`${n(o.outputTokens)} output tokens × $${o.usdPerMillionOutput} per million`);
   if (o.usdPerRunOther > 0) parts.push(`$${o.usdPerRunOther} per run`);
-  if (parts.length === 0) return "No running cost per run.";
-  const monthly = optionMonthly(o);
-  return `${n(o.runsPerMonth)} runs a month × (${parts.join(" + ")}) = ${exactUsd(monthly)} a month${monthly > 0 && monthly < 0.01 ? ", under a cent" : ""}`;
+  const infra = o.usdPerMonthFixed > 0 ? ` + ${usd(o.usdPerMonthFixed)} infrastructure (${o.infraNote || "fixed"})` : "";
+  if (parts.length === 0) return o.usdPerMonthFixed > 0 ? `No per-run price${infra} = ${usd(optionMonthly(o))} a month` : "No running cost per run.";
+  const usage = usageMonthly(o);
+  const usageText = `${n(o.runsPerMonth)} runs a month × (${parts.join(" + ")}) = ${exactUsd(usage)}${usage > 0 && usage < 0.01 ? ", under a cent" : ""}`;
+  return infra ? `${usageText}${infra} = ${usd(optionMonthly(o))} a month` : `${usageText} a month`;
+}
+
+/** Where an option runs and whether it is bought or built, as two small tags. */
+function RunsTags({ o }: { o: StackOption }) {
+  return (
+    <span className="flex flex-wrap gap-1">
+      <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-[0.7rem] font-medium">
+        <Icon name={o.deployment === "self-hosted" || o.deployment === "private" ? "lock" : "cloud"} size={10} /> {DEPLOYMENT_NAMES[o.deployment] ?? o.deployment}
+      </span>
+      <span className="inline-flex items-center gap-1 rounded-full bg-surface-2 px-2 py-0.5 text-[0.7rem] font-medium">
+        <Icon name={o.build === "ready" ? "box" : "wrench"} size={10} /> {o.build === "ready" ? "Ready-made" : "Custom build"}
+      </span>
+    </span>
+  );
 }
 
 /**
@@ -136,7 +152,7 @@ export function TechStack({
               level={level}
               icon={p.icon}
               title={step.name}
-              line={`${LEVELS[level].name} · runs on ${o.hosting}`}
+              line={`${LEVELS[level].name} · ${DEPLOYMENT_NAMES[o.deployment] ?? o.hosting}${o.usdPerMonthFixed > 0 ? ` · incl. ${usd(o.usdPerMonthFixed)} infra` : ""}`}
               meta={`${usd(cost.items[i])}/mo`}
               badge={<ToolBadge level={level} name={o.model} kind={o.kind} />}
               changed={k !== it.recommended ? (changes[`stack:${it.index}`] ?? `Nex recommended ${it.options[it.recommended]?.model}`) : undefined}
@@ -180,6 +196,9 @@ export function TechStack({
                             </span>
                             <span className="block text-xs text-muted">
                               {x.kind} · {x.hosting}
+                            </span>
+                            <span className="mt-1 block">
+                              <RunsTags o={x} />
                             </span>
                           </span>
                           <span className="shrink-0 font-mono text-sm font-semibold tabular-nums">{usd(optionMonthly(x))}/mo</span>
@@ -228,6 +247,37 @@ export function TechStack({
           </ul>
         )}
       </section>
+
+      {stack.compliance?.length > 0 && (
+        <section aria-labelledby="rules-title" className="card-shadow rounded-2xl border bg-surface/95 p-4 backdrop-blur">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 id="rules-title" className="flex items-center gap-2 text-sm font-semibold">
+              <Icon name="clipboard" size={16} className="text-accent" /> Compliance to plan for
+            </h3>
+            <span className="text-xs text-muted">Likely to apply. Confirm with legal; not legal advice.</span>
+          </div>
+          <ul className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {stack.compliance.map((c) => (
+              <li key={c.name} className="grid content-start gap-1 rounded-xl border bg-background/70 p-3 text-sm">
+                <p className="flex items-center justify-between gap-2">
+                  <span className="font-semibold">{c.name}</span>
+                  <span className="inline-flex shrink-0 items-center gap-1 text-[0.7rem] text-muted">
+                    <Icon name={FACTORS[c.lever]?.icon ?? "clipboard"} size={10} /> {FACTORS[c.lever]?.name}
+                  </span>
+                </p>
+                <p className="text-xs text-foreground/80">{c.applies}</p>
+                <p className="text-xs">
+                  <span className="font-semibold text-accent-2">Do: </span>
+                  {c.action}
+                </p>
+                {c.steps.length > 0 && (
+                  <p className="text-[0.7rem] text-muted">Steps {c.steps.map((i) => i + 1).join(", ")}</p>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <Sources sources={stack.sources} />
 
