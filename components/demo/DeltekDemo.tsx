@@ -156,7 +156,6 @@ export function DeltekDemo() {
       steps={DEMO_STEPS_PLAYED}
       beats={DEMO_BEATS}
       keyStep={DEMO_KEY_STEP}
-      skipLabel="Skip to Step 4: where AI fits"
       cover={{
         icon: "chart",
         title: DEMO_FIRM,

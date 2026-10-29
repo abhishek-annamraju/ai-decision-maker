@@ -42,9 +42,8 @@ export interface PlayerProps<S extends Scene> {
   tagline: string;
   steps: PlayerStep[];
   beats: Beat<S>[];
-  /** The step "Skip to Step N" goes to; it is highlighted in the step list. */
+  /** The step at the heart of the demo; it is highlighted in the step list. */
   keyStep: number;
-  skipLabel: string;
   cover: { icon: IconName; title: string; text: string };
   endNote: string;
   endActions?: ReactNode;
@@ -94,7 +93,6 @@ export function Player<S extends Scene>(p: PlayerProps<S>) {
     setPlaying(true);
   };
   const toggle = () => (running ? setPlaying(false) : play());
-  const skip = () => playFrom(firstOf(p.keyStep));
   const ctl: Controls = {
     playScene: (id) => playFrom(all.findIndex((b) => b.kind === "scene" && b.scene.id === id)),
     pause: () => setPlaying(false),
@@ -174,13 +172,6 @@ export function Player<S extends Scene>(p: PlayerProps<S>) {
         <header className="flex shrink-0 flex-col gap-1 pb-2">
           <div className="flex items-center gap-2 sm:gap-3">
             <h1 className="min-w-0 flex-1 truncate font-display text-base font-semibold sm:text-lg">{p.title}</h1>
-            <button
-              type="button"
-              onClick={skip}
-              className="inline-flex min-h-9 shrink-0 items-center gap-1.5 rounded-full bg-accent px-3 text-sm font-semibold text-accent-contrast transition hover:bg-accent/90 sm:px-4"
-            >
-              <Icon name="arrow" size={14} /> Skip to Step {p.keyStep}
-            </button>
             <Link
               href="/"
               prefetch={false}
@@ -201,7 +192,7 @@ export function Player<S extends Scene>(p: PlayerProps<S>) {
               reduced={reduced}
               steps={p.steps}
               screen={beat.kind === "scene" ? p.renderScreen(beat.scene as S, beat.step, ctl) : null}
-              cover={<Cover {...p.cover} skipLabel={p.skipLabel} steps={p.steps.length} onStart={() => playFrom(0)} onSkip={skip} total={total} />}
+              cover={<Cover {...p.cover} steps={p.steps.length} onStart={() => playFrom(0)} total={total} />}
               end={
                 <EndCard tagline={p.tagline} note={p.endNote} onReplay={() => playFrom(0)}>
                   {p.endActions}
@@ -642,19 +633,15 @@ function Cover({
   icon,
   title,
   text,
-  skipLabel,
   steps,
   onStart,
-  onSkip,
   total,
 }: {
   icon: IconName;
   title: string;
   text: string;
-  skipLabel: string;
   steps: number;
   onStart: () => void;
-  onSkip: () => void;
   total: number;
 }) {
   return (
@@ -672,13 +659,6 @@ function Cover({
             className="inline-flex min-h-11 items-center justify-center gap-2 rounded-xl bg-accent px-4 text-base font-semibold text-accent-contrast shadow-sm hover:bg-accent/90"
           >
             <PlayIcon name="play" /> Start the demo
-          </button>
-          <button
-            type="button"
-            onClick={onSkip}
-            className="inline-flex min-h-11 items-center justify-center gap-1.5 rounded-xl border border-accent/40 bg-accent-soft px-4 text-sm font-semibold hover:border-accent"
-          >
-            <Icon name="arrow" size={14} /> {skipLabel}
           </button>
         </div>
         <p className="mt-3 text-xs text-muted">

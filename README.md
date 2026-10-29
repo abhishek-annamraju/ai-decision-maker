@@ -74,7 +74,7 @@ Each of the six steps opens with a title card. Then a cursor clicks and points a
 Playback works like a video player:
 - Play, pause, seek and change speed (1×, 1.5×, 2×).
 - Space plays and pauses; the arrow keys step through moments.
-- "Skip to Step 4" jumps to where AI fits, and `#step-N` links open a step.
+- The step list jumps to any step, and `#step-N` links open one.
 - Paused, the screen is yours to click.
 
 Every moment starts from the script’s state, so seeking always lands in the same place. The stage has no scrollbar: it scrolls itself so each moment’s target sits mid-stage, and follows a card as it opens. Scripted clicks really click the screen. Reduced motion shows every moment complete, without the cursor glide.
