@@ -310,7 +310,7 @@ function Stage(p: {
         // No scrollbar: the stage scrolls itself to each moment, like a video (a wheel or swipe still works when paused).
         <div ref={scroller} className="absolute inset-0 overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {/* overflow-clip: the cursor and highlight boxes never make the stage itself scroll. */}
-          <div ref={content} className="relative overflow-clip p-3 pb-24 sm:p-4 sm:pb-24">
+          <div ref={content} className="relative min-h-full overflow-clip p-3 pb-24 sm:p-4 sm:pb-24">
             <Setup key={p.beatIndex} scene={scene} content={content}>
               {p.screen}
             </Setup>
