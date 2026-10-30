@@ -285,3 +285,13 @@
     box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 60%, transparent), 0 0 0 9999px rgba(23, 26, 53, 0.38);
   }
 }
+
+/* /dummy: an arrow draws itself from a factor area to the decision it changes (motion-safe only). */
+@keyframes story-draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}

@@ -49,6 +49,8 @@ export interface PlayerProps<S extends Scene> {
   endActions?: ReactNode;
   /** The live screen for a moment. It is remounted for every moment, so it starts from the script's state. */
   renderScreen: (scene: S, step: number, ctl: Controls) => ReactNode;
+  /** Keep the captions at the bottom even when the moment's target is low (for screens whose top must stay visible). */
+  captionsBelow?: boolean;
 }
 
 /**
@@ -190,6 +192,7 @@ export function Player<S extends Scene>(p: PlayerProps<S>) {
               beatIndex={i}
               started={started}
               reduced={reduced}
+              captionsBelow={!!p.captionsBelow}
               steps={p.steps}
               screen={beat.kind === "scene" ? p.renderScreen(beat.scene as S, beat.step, ctl) : null}
               cover={<Cover {...p.cover} steps={p.steps.length} onStart={() => playFrom(0)} total={total} />}
@@ -291,6 +294,7 @@ function Stage(p: {
   beatIndex: number;
   started: boolean;
   reduced: boolean;
+  captionsBelow: boolean;
   steps: PlayerStep[];
   screen: ReactNode;
   cover: ReactNode;
@@ -310,7 +314,7 @@ function Stage(p: {
             <Setup key={p.beatIndex} scene={scene} content={content}>
               {p.screen}
             </Setup>
-            <Overlay scene={scene} beatIndex={p.beatIndex} content={content} scroller={scroller} reduced={p.reduced} />
+            <Overlay scene={scene} beatIndex={p.beatIndex} content={content} scroller={scroller} reduced={p.reduced} captionsBelow={p.captionsBelow} />
           </div>
         </div>
       )}
@@ -428,12 +432,14 @@ function Overlay({
   content,
   scroller,
   reduced,
+  captionsBelow,
 }: {
   scene: Scene;
   beatIndex: number;
   content: RefObject<HTMLDivElement | null>;
   scroller: RefObject<HTMLDivElement | null>;
   reduced: boolean;
+  captionsBelow: boolean;
 }) {
   const { t } = useContext(Clock);
   const box = useCue(content, scroller, scene.cue, beatIndex, Math.floor(t / 250), reduced);
@@ -508,7 +514,7 @@ function Overlay({
           <Cursor x={tip.x} y={tip.y} reduced={reduced} pressed={scene.action === "click" && acted && t < ACT + 250} />
         </>
       )}
-      <Subtitle key={beatIndex} scene={scene} top={!!box?.low} scroller={scroller} />
+      <Subtitle key={beatIndex} scene={scene} top={!!box?.low && !captionsBelow} scroller={scroller} />
       {/* For the browser test: whether this moment's target is on screen. */}
       <span hidden data-demo-cue={scene.cue ? (box ? "found" : "missing") : "none"} data-demo-scene={scene.id} />
     </>

@@ -1,0 +1,271 @@
+"use client";
+
+import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
+import Link from "next/link";
+import { clsx } from "clsx";
+import { NexSays } from "@/components/nex/Nex";
+import { Player } from "@/components/demo/Player";
+import { Icon } from "@/components/ui/Icon";
+import {
+  DECISIONS,
+  DECISION_INFO,
+  GROUP_ICONS,
+  STORY,
+  STORY_BEATS,
+  STORY_GROUPS,
+  STORY_STEP,
+  STORY_STEPS,
+  STORY_TAGLINE,
+  factorName,
+  stateAfter,
+  type DecisionKey,
+  type StoryScene,
+} from "@/lib/demo/decisions";
+import { GROUP_NAMES, type FactorGroup } from "@/lib/flow/questions";
+import { LEVEL_IDS, LEVELS } from "@/lib/levels";
+import { LEVEL_CLASSES } from "@/lib/theme";
+
+/** Each factor area's colour, from the app's tokens; the same areas as the Decision Factor Map. */
+const TONE: Record<FactorGroup, string> = {
+  work: "var(--foreground)",
+  cost: "var(--warning)",
+  data: "var(--accent-2)",
+  risk: "var(--danger)",
+  tech: "var(--accent)",
+  people: "var(--success)",
+};
+const tint = (g: FactorGroup, pct: number): CSSProperties => ({ background: `color-mix(in srgb, ${TONE[g]} ${pct}%, var(--surface))` });
+
+interface Line {
+  d: string;
+  g: FactorGroup;
+  key: string;
+}
+
+/**
+ * One frame of the infographic: the six factor areas on top, the seven decisions below. The area in
+ * play is lit; arrows run from it to the decisions it changes, dashed while its factors are read,
+ * solid once the decisions update. Decided cards show their answer, why, what it was before, and
+ * which areas settled it.
+ */
+function StoryScreen({ s }: { s: StoryScene }) {
+  const step = s.step;
+  const final = s.phase === "final";
+  const active = final ? null : STORY[step - 1];
+  const shown = stateAfter(final ? STORY.length : s.phase === "decisions" ? step : step - 1);
+  const changed = new Set<DecisionKey>(active ? (Object.keys(active.changes) as DecisionKey[]) : []);
+  const root = useRef<HTMLDivElement>(null);
+  const [lines, setLines] = useState<Line[]>([]);
+
+  // Arrows from the area in play to the decisions it changes, measured from the laid-out cards.
+  useLayoutEffect(() => {
+    const measure = () => {
+      const r = root.current;
+      if (!r || !active) return setLines([]);
+      const box = r.getBoundingClientRect();
+      const from = r.querySelector<HTMLElement>(`[data-group="${active.group}"]`)?.getBoundingClientRect();
+      if (!from) return setLines([]);
+      const x1 = from.left + from.width / 2 - box.left;
+      const y1 = from.bottom - box.top;
+      setLines(
+        [...changed].flatMap((k) => {
+          const to = r.querySelector<HTMLElement>(`[data-decision="${k}"]`)?.getBoundingClientRect();
+          if (!to) return [];
+          const x2 = to.left + to.width / 2 - box.left;
+          const y2 = to.top - box.top - 4;
+          const bend = Math.max(24, (y2 - y1) / 2);
+          return [{ key: k, g: active.group, d: `M${x1} ${y1}C${x1} ${y1 + bend},${x2} ${y2 - bend},${x2} ${y2}` }];
+        })
+      );
+    };
+    measure();
+    const late = setTimeout(measure, 450);
+    window.addEventListener("resize", measure);
+    return () => {
+      clearTimeout(late);
+      window.removeEventListener("resize", measure);
+    };
+    // The scene fixes everything measured here.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [s.id]);
+
+  const ai = shown.ai ? LEVEL_IDS.find((l) => shown.ai!.value.startsWith(LEVELS[l].name)) : undefined;
+
+  return (
+    <div ref={root} className="relative mx-auto grid w-full max-w-6xl gap-4">
+      <header className="flex flex-wrap items-end justify-between gap-2">
+        <div className="min-w-0">
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">One sub-step of a fictional engineering firm, every factor</p>
+          <h2 className="font-display text-base font-semibold leading-tight sm:text-lg">“{STORY_STEP}”</h2>
+        </div>
+        {active ? (
+          <p className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold" style={tint(active.group, 14)}>
+            <span className="size-2 rounded-full" style={{ background: TONE[active.group] }} /> In play: {GROUP_NAMES[active.group]}
+          </p>
+        ) : (
+          <p className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold">
+            <Icon name="star" size={12} /> All six areas weighed
+          </p>
+        )}
+      </header>
+
+      {/* The factor areas, in the order they come in. */}
+      <ol data-story="groups" aria-label="Factor areas" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
+        {STORY_GROUPS.map((g, i) => {
+          const st = STORY.find((x) => x.group === g)!;
+          const on = active?.group === g;
+          const done = final || i < step - 1;
+          return (
+            <li
+              key={g}
+              data-group={g}
+              className={clsx(
+                "grid content-start gap-2 rounded-2xl border-2 p-3 transition duration-500 motion-reduce:transition-none",
+                on ? "shadow-lg" : done ? "" : "opacity-45"
+              )}
+              style={{ ...tint(g, on ? 16 : done ? 7 : 3), borderColor: on ? TONE[g] : `color-mix(in srgb, ${TONE[g]} 25%, transparent)` }}
+            >
+              <p className="flex items-center gap-2">
+                <span aria-hidden="true" className="grid size-7 shrink-0 place-items-center rounded-lg text-white" style={{ background: TONE[g] }}>
+                  <Icon name={GROUP_ICONS[g]} size={15} />
+                </span>
+                <span className="min-w-0 text-sm font-semibold leading-tight">{GROUP_NAMES[g]}</span>
+                {done && !on && <Icon name="check" size={14} strokeWidth={3} className="ml-auto shrink-0" style={{ color: TONE[g] }} />}
+              </p>
+              <ul className="grid gap-1 text-[0.72rem]">
+                {st.factors.map((f) => (
+                  <li key={f.lever} className={clsx("rounded-lg bg-surface/70 px-2 leading-snug", on ? "py-1" : "py-0.5")}>
+                    <span className="font-medium">{factorName(f.lever)}</span>
+                    {on && <span className="block text-[0.68rem] text-muted">{f.note}</span>}
+                  </li>
+                ))}
+              </ul>
+            </li>
+          );
+        })}
+      </ol>
+
+      {/* Arrows from the area in play to what it changes. Hidden on phones, where the cards stack. */}
+      <svg aria-hidden="true" className="pointer-events-none absolute inset-0 hidden h-full w-full overflow-visible sm:block">
+        <defs>
+          {STORY_GROUPS.map((g) => (
+            <marker key={g} id={`story-arrow-${g}`} viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+              <path d="M0 0L10 5L0 10z" fill={TONE[g]} />
+            </marker>
+          ))}
+        </defs>
+        {lines.map((l) => (
+          <path
+            key={l.key}
+            d={l.d}
+            fill="none"
+            stroke={TONE[l.g]}
+            strokeWidth={s.phase === "decisions" ? 2.25 : 1.5}
+            strokeDasharray={s.phase === "decisions" ? undefined : "5 5"}
+            strokeOpacity={s.phase === "decisions" ? 0.9 : 0.55}
+            markerEnd={`url(#story-arrow-${l.g})`}
+            className={s.phase === "decisions" ? "motion-safe:animate-[story-draw_0.9s_ease-out_both]" : undefined}
+            pathLength={1}
+            style={s.phase === "decisions" ? { strokeDasharray: 1 } : undefined}
+          />
+        ))}
+      </svg>
+
+      {/* The decisions, as they stand. */}
+      <ol data-story="decisions" aria-label="Decisions" className="mt-6 grid grid-cols-2 gap-2.5 sm:mt-10 sm:grid-cols-4 xl:grid-cols-7">
+        {DECISIONS.map((k) => {
+          const d = shown[k];
+          const fresh = !final && s.phase === "decisions" && changed.has(k);
+          const coming = !final && s.phase === "factors" && changed.has(k);
+          const g = d?.by.at(-1);
+          return (
+            <li
+              key={k}
+              data-decision={k}
+              aria-live="polite"
+              className={clsx(
+                "relative grid content-start gap-1.5 rounded-2xl border-2 bg-surface p-3 transition duration-500 motion-reduce:transition-none",
+                !d && "border-dashed",
+                fresh && "shadow-lg"
+              )}
+              style={{ borderColor: fresh || coming ? TONE[active!.group] : d ? `color-mix(in srgb, ${TONE[g!]} 35%, var(--border))` : "var(--border)" }}
+            >
+              {fresh && (
+                <span className="absolute -top-2.5 right-2 rounded-full px-2 py-0.5 text-[0.65rem] font-bold text-white motion-safe:animate-[rise-in_0.35s_ease-out]" style={{ background: TONE[active!.group] }}>
+                  Updated
+                </span>
+              )}
+              <p className="flex items-center gap-1.5 text-xs font-semibold text-muted">
+                <Icon name={DECISION_INFO[k].icon} size={13} /> {DECISION_INFO[k].name}
+              </p>
+              {k === "ai" && (
+                <span aria-hidden="true" className="flex gap-0.5">
+                  {LEVEL_IDS.map((l) => (
+                    <span key={l} title={LEVELS[l].name} className={clsx("h-1.5 flex-1 rounded-full", l === ai ? LEVEL_CLASSES[l].solid : "bg-surface-2")} />
+                  ))}
+                </span>
+              )}
+              {d ? (
+                <>
+                  <p className={clsx("text-sm font-semibold leading-snug", k === "cost" && "font-mono")}>{d.value}</p>
+                  {fresh && d.was && <p className="text-[0.7rem] text-muted line-through">{d.was}</p>}
+                  <p className="line-clamp-3 text-[0.72rem] leading-snug text-muted" title={d.why}>
+                    {d.why}
+                  </p>
+                  <p className="mt-auto flex flex-wrap items-center gap-1 pt-1" aria-label={`Settled by ${d.by.map((x) => GROUP_NAMES[x]).join(", ")}`}>
+                    {[...new Set(d.by)].map((x) => (
+                      <span key={x} title={GROUP_NAMES[x]} className="size-2 rounded-full" style={{ background: TONE[x] }} />
+                    ))}
+                  </p>
+                </>
+              ) : (
+                <p className="text-xs text-muted">{coming ? "About to change…" : "Not decided yet"}</p>
+              )}
+            </li>
+          );
+        })}
+      </ol>
+
+      {final && (
+        <NexSays
+          moment={{ emotion: "star", line: "That's how I decide: the work first, then cost, data, risk, tech and people. Every answer keeps its reasons." }}
+          size={52}
+          glow
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * /dummy: how Nex decides, played like a video. Each step brings in one factor area, starting with the
+ * work itself, and the decisions evolve as it does.
+ */
+export function DecisionStory() {
+  return (
+    <Player
+      title={
+        <>
+          How Nex decides <span className="font-sans text-sm font-normal text-muted">· an infographic in motion</span>
+        </>
+      }
+      tagline={STORY_TAGLINE}
+      steps={STORY_STEPS}
+      beats={STORY_BEATS}
+      keyStep={1}
+      cover={{
+        icon: "idea",
+        title: "How Nex decides",
+        text: `One sub-step, “${STORY_STEP}”, meets the decision factors one area at a time. Watch the seven decisions take shape.`,
+      }}
+      endNote="Harbor & Pine Engineering is fictional. Costs are computed by the app from example list prices."
+      endActions={
+        <Link href="/deltek-demo" className="inline-flex min-h-10 items-center rounded-full bg-white px-5 text-sm font-bold text-accent shadow-sm hover:bg-accent-soft">
+          See the full demo
+        </Link>
+      }
+      captionsBelow
+      renderScreen={(scene) => <StoryScreen s={scene} />}
+    />
+  );
+}

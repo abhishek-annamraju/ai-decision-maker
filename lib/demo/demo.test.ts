@@ -3,7 +3,8 @@ import { DEMO_ANSWERS, DEMO_FACTS, DEMO_KEPT, DEMO_PLAN, DEMO_QUESTIONS, DEMO_RE
 import { ACT, HOLD, beatsOf, findCue, locate, scene, startsOf, streamMs, titlePlan, type PlayerStep } from "@/lib/demo/player";
 import { DEMO_BEATS, DEMO_SCENES, DEMO_STEPS_PLAYED } from "@/lib/demo/script";
 import { budgetCapOf, isAnswered } from "@/lib/flow/questions";
-import { hastyCost, stackCost } from "@/lib/flow/cost";
+import { hastyCost, optionMonthly, stackCost, usd } from "@/lib/flow/cost";
+import { DECISIONS, STORY, STORY_GROUPS, STORY_SCENES, STORY_STEPS, stateAfter } from "@/lib/demo/decisions";
 
 describe("demo timeline", () => {
   const step: PlayerStep = { n: 1, title: "t", short: "s", icon: "idea", badge: "two words", headline: "four words in all", does: ["a", "b"] };
@@ -75,5 +76,29 @@ describe("demo example", () => {
     expect(hasty.total).toBeGreaterThan(nex.total * 10);
     // The AI-everywhere picks vary by step, as a real team's would.
     expect(new Set(DEMO_STACK.items.map((i) => i.hasty.model)).size).toBe(DEMO_STACK.items.length);
+  });
+});
+
+describe("how Nex decides (/dummy)", () => {
+  it("starts with the work itself and brings in each factor area once", () => {
+    expect(STORY.map((s) => s.group)).toEqual(STORY_GROUPS);
+    expect(STORY_GROUPS[0]).toBe("work");
+    expect(STORY_STEPS).toHaveLength(STORY.length + 1);
+  });
+
+  it("evolves the decisions step by step until all seven are settled", () => {
+    expect(Object.keys(stateAfter(0))).toHaveLength(0);
+    expect(Object.keys(stateAfter(1))).toEqual(["ai"]);
+    const final = stateAfter(STORY.length);
+    expect(Object.keys(final).sort()).toEqual([...DECISIONS].sort());
+    // The model is refined twice: first its size, then the named model, remembering what it was.
+    expect(final.model?.by).toEqual(["cost", "tech"]);
+    expect(final.model?.was).toBe("A small language model");
+  });
+
+  it("quotes costs the app computes for the notes step", () => {
+    const nano = DEMO_STACK.items[4].options[0];
+    expect(stateAfter(STORY.length).cost?.value).toContain(usd(optionMonthly(nano)));
+    for (const s of STORY_SCENES) expect(s.cue).toBeTruthy();
   });
 });

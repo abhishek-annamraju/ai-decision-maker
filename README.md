@@ -81,6 +81,10 @@ Every moment starts from the script’s state, so seeking always lands in the sa
 
 The example's data is written by hand (`lib/demo/deltek.ts`), so the demo never calls a model, but every cost on screen and in the narration is computed by the app. The player (`components/demo/Player.tsx`, `lib/demo/player.ts`) follows the AI Context Database demos; the timeline is in `lib/demo/script.ts`.
 
+## How Nex decides: `/dummy`
+
+An infographic in motion, played with the same player as `/deltek-demo`. One sub-step of the Deltek example ("Read PM notes for new risks") meets the decision factors one area at a time: the work itself first, then cost, data and law, quality and risk, tech and vendors, and people. As each area comes in, arrows run to the decisions it changes and those cards update, showing what they were before. The seven decisions are: is AI needed, which model, where to deploy, human review, build or buy, cost and compliance. It ends with all seven settled, each with its reasons. The data is in `lib/demo/decisions.ts`; costs come from the app's own arithmetic.
+
 ## Admin: `/admin`
 
 The visitor page from the AI Context Database, opened with a key: enter `ADMIN_KEY` and the browser stays unlocked for 12 hours (an httpOnly cookie holding a signature of the key, never the key), or until **Lock**. A wrong key is slowed down; changing the key locks every browser out. The page is not indexed and isn't counted in the visits.

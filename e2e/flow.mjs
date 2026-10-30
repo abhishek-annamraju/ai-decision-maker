@@ -199,6 +199,32 @@ for (const [tag, viewport] of [['desktop', { width: 1366, height: 820 }], ['mobi
   await page.close();
 }
 
+// How Nex decides (/dummy): every moment points at a real part of the infographic, the decisions fill in, nothing overflows.
+for (const [tag, viewport] of [['desktop', { width: 1366, height: 768 }], ['mobile', { width: 390, height: 844 }]]) {
+  const page = await browser.newPage({ viewport });
+  watch(page);
+  await page.goto(`${fixture}/dummy`);
+  await page.getByRole('button', { name: 'Start the demo' }).click();
+  await page.getByRole('button', { name: 'Pause' }).click();
+  let moments = 0;
+  for (let k = 0; k < 40; k++) {
+    await page.keyboard.press('ArrowRight');
+    await page.waitForTimeout(500);
+    if (await page.getByRole('button', { name: 'Replay' }).isVisible()) break;
+    const marker = page.locator('[data-demo-scene]');
+    if (!(await marker.count())) continue;
+    const id = await marker.getAttribute('data-demo-scene');
+    if ((await marker.getAttribute('data-demo-cue')) === 'missing') fail(`${tag} /dummy: “${id}” points at nothing`);
+    const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
+    if (over > 0) fail(`${tag} /dummy: “${id}” is ${over}px wider than the screen`);
+    moments++;
+    if (id === 'final' && (await page.getByText('Not decided yet').count())) fail('/dummy: every decision should be settled at the end');
+  }
+  if (moments < 13) fail(`${tag} /dummy: only ${moments} moments played`);
+  console.log(`${tag}: /dummy plays ${moments} moments, every target found`);
+  await page.close();
+}
+
 // The admin page: locked without the key; with it, the visits, the demo views and the ideas from this run.
 {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });
