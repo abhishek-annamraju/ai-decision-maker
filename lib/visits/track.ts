@@ -17,7 +17,7 @@ export const HERE_S = 45;
 export const BACKGROUND_S = 180;
 
 /** The pages that are demo videos, and what to call them. */
-export const DEMO_PAGES: Record<string, string> = { "/deltek-demo": "AI in project management" };
+export const DEMO_PAGES: Record<string, string> = { "/deltek-demo": "AI in project management", "/demo": "Customer support (universal)" };
 
 /** What a demo player says about itself: the step on screen (null before Start), and whether it plays. */
 export interface DemoReport {

@@ -5,6 +5,7 @@ import { DEMO_BEATS, DEMO_SCENES, DEMO_STEPS_PLAYED } from "@/lib/demo/script";
 import { budgetCapOf, isAnswered } from "@/lib/flow/questions";
 import { hastyCost, optionMonthly, stackCost, usd } from "@/lib/flow/cost";
 import { DECISIONS, STORY, STORY_GROUPS, STORY_SCENES, STORY_STEPS, stateAfter } from "@/lib/demo/decisions";
+import { UNIVERSAL_DEMO, UNIVERSAL_SCENES } from "@/lib/demo/universal";
 
 describe("demo timeline", () => {
   const step: PlayerStep = { n: 1, title: "t", short: "s", icon: "idea", badge: "two words", headline: "four words in all", does: ["a", "b"] };
@@ -76,6 +77,48 @@ describe("demo example", () => {
     expect(hasty.total).toBeGreaterThan(nex.total * 10);
     // The AI-everywhere picks vary by step, as a real team's would.
     expect(new Set(DEMO_STACK.items.map((i) => i.hasty.model)).size).toBe(DEMO_STACK.items.length);
+  });
+});
+
+describe("universal example (/demo)", () => {
+  const ex = UNIVERSAL_DEMO;
+
+  it("plays all six steps, about three minutes, with unique moments", () => {
+    expect(ex.stepsPlayed.map((s) => s.n)).toEqual([1, 2, 3, 4, 5, 6]);
+    const { total } = startsOf(ex.beats);
+    expect(total).toBeGreaterThan(120_000);
+    expect(total).toBeLessThan(300_000);
+    expect(new Set(UNIVERSAL_SCENES.map((s) => s.id)).size).toBe(UNIVERSAL_SCENES.length);
+    for (const s of UNIVERSAL_SCENES) if (s.action !== "type" || s.cue) expect(s.cue).toBeTruthy();
+    for (const id of Object.keys(ex.questionAt)) expect(UNIVERSAL_SCENES.some((s) => s.id === id)).toBe(true);
+    for (const i of Object.values(ex.questionAt)) expect(i).toBeLessThan(ex.questions.length);
+  });
+
+  it("is one consistent plan: every step planned, costed and described", () => {
+    expect(ex.plan.steps).toHaveLength(ex.kept.length);
+    expect(ex.stack.items.map((i) => i.index)).toEqual(ex.kept.map((_, i) => i));
+    expect(ex.report.steps.map((s) => s.index)).toEqual(ex.kept.map((_, i) => i));
+    for (const it of ex.stack.items) expect(it.options.length).toBeLessThanOrEqual(3);
+    for (const c of ex.stack.compliance) for (const i of c.steps) expect(i).toBeLessThan(ex.kept.length);
+  });
+
+  it("answers every question, and marks a factor as answered only when it was", () => {
+    expect(ex.answers.every(isAnswered)).toBe(true);
+    expect(ex.answers).toHaveLength(ex.questions.length);
+    const asked = new Set(ex.facts.map((f) => f.lever));
+    for (const f of ex.plan.factors) expect(f.from === "answers").toBe(asked.has(f.lever));
+  });
+
+  it("fits the budget, and AI everywhere costs far more for the same steps", () => {
+    const nex = stackCost(ex.stack);
+    const hasty = hastyCost(ex.stack);
+    expect(nex.total).toBeLessThanOrEqual(budgetCapOf(ex.facts)!);
+    expect(hasty.total).toBeGreaterThan(nex.total * 3);
+  });
+
+  it("names no real customer: the company is fictional and says so", () => {
+    expect(ex.endNote).toMatch(/fictional/);
+    expect(JSON.stringify(ex)).not.toMatch(/Deltek|Harbor & Pine/);
   });
 });
 

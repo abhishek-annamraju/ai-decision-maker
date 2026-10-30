@@ -79,7 +79,21 @@ Playback works like a video player:
 
 Every moment starts from the script’s state, so seeking always lands in the same place. The stage has no scrollbar: it scrolls itself so each moment’s target sits mid-stage, and follows a card as it opens. Scripted clicks really click the screen. Reduced motion shows every moment complete, without the cursor glide.
 
-The example's data is written by hand (`lib/demo/deltek.ts`), so the demo never calls a model, but every cost on screen and in the narration is computed by the app. The player (`components/demo/Player.tsx`, `lib/demo/player.ts`) follows the AI Context Database demos; the timeline is in `lib/demo/script.ts`.
+The example's data is written by hand (`lib/demo/deltek.ts`), so the demo never calls a model, but every cost on screen and in the narration is computed by the app. The player (`components/demo/Player.tsx`, `lib/demo/player.ts`) follows the AI Context Database demos; the timeline is in `lib/demo/script.ts`. The screens (`components/demo/GuidedDemo.tsx`) take an example, `DemoExample` in `lib/demo/example.ts`: the data plus its script, so each demo is data, not a copy of the screens.
+
+## Universal demo: `/demo`
+
+The same walkthrough on an idea almost any company has, to share beyond Deltek. Fernhill & Co., a fictional company that sells online, gets about 3,000 support emails a month, some from EU customers. Its support lead wants AI to sort the emails, find the right help article and draft replies for the team.
+
+The six steps play the same way. The moments that differ:
+- **Sub-steps:** ticking in "Apply the refund policy".
+- **Questions:** picking "Including the EU or UK" for where the data may be processed.
+- **Where AI fits:** why refunds need written rules, not a model, and why drafting a reply needs a language model.
+- **Tech stack:** the models run in an EU region; a private-network model would add its GPUs.
+- **Compliance:** GDPR, card data rules and a retention policy.
+- **Report:** the treemap shows data residency deciding where the models run.
+
+The example and its script are in `lib/demo/universal.ts`.
 
 ## How Nex decides: `/dummy`
 
@@ -130,7 +144,7 @@ npm test
 npm run build
 ```
 
-The browser test plays the six steps at desktop and mobile widths (drops a sub-step, adds one, keeps or changes Nex's picks while the answer cards lock in, plans, chats with Nex about a card, finds the stack and checks the cost working, compliance and deployments, then generates the report and opens a blueprint step and a factor) and checks the no-key message. It then steps through every moment of `/deltek-demo` on both sizes, checking each one finds what it points at, that a scripted click really picks an answer (again after going back), and that nothing is wider than the screen. Last, it checks `/admin`: locked, a wrong key refused, then open with the ideas, demo views and visitors from its own run, and locked again. It fails on console errors and on any page wider than the screen. The store's tests also run against a real Postgres when `TEST_DATABASE_URL` is set. It needs Playwright, a fixture-mode server on port 3000 (`AI_FIT_CHECK_FAKE_ANALYSIS=1 ADMIN_KEY=e2e-admin-key npm start -- -p 3000`) and a keyless one on 3001 (`npm start -- -p 3001`):
+The browser test plays the six steps at desktop and mobile widths (drops a sub-step, adds one, keeps or changes Nex's picks while the answer cards lock in, plans, chats with Nex about a card, finds the stack and checks the cost working, compliance and deployments, then generates the report and opens a blueprint step and a factor) and checks the no-key message. It then steps through every moment of `/deltek-demo` and `/demo` on both sizes, checking each one finds what it points at, that a scripted click really picks an answer (again after going back), and that nothing is wider than the screen. Last, it checks `/admin`: locked, a wrong key refused, then open with the ideas, demo views and visitors from its own run, and locked again. It fails on console errors and on any page wider than the screen. The store's tests also run against a real Postgres when `TEST_DATABASE_URL` is set. It needs Playwright, a fixture-mode server on port 3000 (`AI_FIT_CHECK_FAKE_ANALYSIS=1 ADMIN_KEY=e2e-admin-key npm start -- -p 3000`) and a keyless one on 3001 (`npm start -- -p 3001`):
 
 ```bash
 npm run e2e
@@ -138,8 +152,8 @@ npm run e2e
 
 ## How it is built
 
-- `app/`: routes. `/` is the home page; `/idea?q=…` runs the six steps; `/api/nex` runs one stage; `/deltek-demo` is the guided demo; `/admin` and `/api/admin` the admin page; `/api/visit` and `/api/visit/ping` take the visit beacon.
-- `lib/visits/`: visit timing (shared by browser and server), the beacon client, the Postgres or in-memory store, the admin view's aggregation and the admin key. `lib/demo/`: the demo's timeline and example. `components/demo/`: the player.
+- `app/`: routes. `/` is the home page; `/idea?q=…` runs the six steps; `/api/nex` runs one stage; `/deltek-demo` and `/demo` are the guided demos; `/dummy` is how Nex decides; `/admin` and `/api/admin` the admin page; `/api/visit` and `/api/visit/ping` take the visit beacon.
+- `lib/visits/`: visit timing (shared by browser and server), the beacon client, the Postgres or in-memory store, the admin view's aggregation and the admin key. `lib/demo/`: the demos' timelines and examples. `components/demo/`: the player and the demo screens.
 - `lib/agents/`: the seven agents, the shared prompt structure and guardrails, the stage runner, live parsing of half-written output, and a test fixture.
 - `lib/flow/`: the decision factors and how answers become facts, the factor treemap's data and squarified layout (`factors.ts`, `treemap.ts`), request and result schemas, the cost arithmetic, the per-tab session store and the Markdown export. `lib/levels.ts` defines the five levels.
 - `components/flow/`: the five steps' screens, the step cards with Ask Nex, the answer cards, the mission card, the stepper and the live "Nex is working" view. `components/home/`: the hero backdrop and the video. `components/ui/`: shared primitives (`Card`, `Pill`, `Button`, `Stage`, `Icon`). `components/nex/`: Nex.

@@ -152,12 +152,17 @@ for (const [tag, viewport] of [['desktop', { width: 1280, height: 860 }], ['mobi
   await page.close();
 }
 
-// The guided demo (/deltek-demo): every moment finds what it points at, clicks really click, and
-// nothing scrolls sideways.
+// The guided demos (/deltek-demo and the universal /demo): every moment finds what it points at,
+// clicks really click, and nothing scrolls sideways.
+const DEMOS = [
+  { path: '/deltek-demo', pick: 'q-audit', answer: 'On most of our work' },
+  { path: '/demo', pick: 'q-residency', answer: 'Including the EU or UK' },
+];
+for (const demo of DEMOS)
 for (const [tag, viewport] of [['desktop', { width: 1366, height: 820 }], ['mobile', { width: 390, height: 844 }]]) {
   const page = await browser.newPage({ viewport });
   watch(page);
-  await page.goto(`${fixture}/deltek-demo`);
+  await page.goto(`${fixture}${demo.path}`);
   await page.getByRole('button', { name: 'Start the demo' }).click();
   await page.waitForTimeout(1500);
   if (Number(await page.getByRole('slider', { name: 'Seek' }).getAttribute('aria-valuenow')) < 1) fail('the demo should start playing');
@@ -171,31 +176,31 @@ for (const [tag, viewport] of [['desktop', { width: 1366, height: 820 }], ['mobi
     if (await page.getByRole('button', { name: 'Replay' }).isVisible()) break;
     if (!(await marker.count())) continue;
     const [id, cue] = [await marker.getAttribute('data-demo-scene'), await marker.getAttribute('data-demo-cue')];
-    if (cue === 'missing') fail(`${tag} demo: “${id}” points at nothing`);
+    if (cue === 'missing') fail(`${tag} ${demo.path}: “${id}” points at nothing`);
     const over = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth);
-    if (over > 0) fail(`${tag} demo: “${id}” is ${over}px wider than the screen`);
+    if (over > 0) fail(`${tag} ${demo.path}: “${id}” is ${over}px wider than the screen`);
     seen.push(id);
-    if (id === 'q-audit' && !revisited) {
+    if (id === demo.pick && !revisited) {
       // Play past the moment the cursor lands: the click really picks the answer.
       await page.getByRole('button', { name: 'Play' }).click();
-      const audited = page.locator('label', { hasText: 'On most of our work' }).locator('input');
+      const answer = page.locator('label', { hasText: demo.answer }).locator('input');
       let picked = false;
       for (let w = 0; w < 12 && !picked; w++) {
         await page.waitForTimeout(300);
-        picked = await audited.isChecked();
+        picked = await answer.isChecked();
       }
       await page.getByRole('button', { name: 'Pause' }).click();
-      if (!picked) fail(`${tag} demo: the click should pick the answer${seen.filter((x) => x === 'q-audit').length > 1 ? ' on a second visit too' : ''}`);
+      if (!picked) fail(`${tag} ${demo.path}: the click should pick the answer${seen.filter((x) => x === demo.pick).length > 1 ? ' on a second visit too' : ''}`);
       // Back to the moment before and forward again: the screen starts over and the click happens again.
-      if (seen.filter((x) => x === 'q-audit').length === 1) {
+      if (seen.filter((x) => x === demo.pick).length === 1) {
         await page.keyboard.press('ArrowLeft');
         await page.keyboard.press('ArrowLeft');
         await page.waitForTimeout(300);
       } else revisited = true;
     }
   }
-  if (seen.length < 25 || !seen.includes('rep-days')) fail(`${tag} demo: only reached ${seen.join(', ')}`);
-  console.log(`${tag}: demo plays ${seen.length} moments, every target found`);
+  if (seen.length < 25 || !seen.includes('rep-days')) fail(`${tag} ${demo.path}: only reached ${seen.join(', ')}`);
+  console.log(`${tag}: ${demo.path} plays ${seen.length} moments, every target found`);
   await page.close();
 }
 

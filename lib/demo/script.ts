@@ -1,4 +1,5 @@
-import { DEMO_FACTS, DEMO_PLAN, DEMO_STACK, DEMO_STEPS } from "@/lib/demo/deltek";
+import { DEMO_ANSWERS, DEMO_FACTS, DEMO_FIRM, DEMO_IDEA, DEMO_KEPT, DEMO_PLAN, DEMO_QUESTIONS, DEMO_REPORT, DEMO_STACK, DEMO_STEPS, DEMO_TITLE } from "@/lib/demo/deltek";
+import type { DemoExample } from "@/lib/demo/example";
 import { beatsOf, scene, type Beat, type PlayerStep, type Scene } from "@/lib/demo/player";
 import { hastyCost, optionMonthly, stackCost, usd } from "@/lib/flow/cost";
 import { budgetCapOf } from "@/lib/flow/questions";
@@ -188,3 +189,30 @@ const SCENES: Record<number, DemoScene[]> = {
 export const DEMO_KEY_STEP = 4;
 export const DEMO_BEATS: Beat<DemoScene>[] = beatsOf(DEMO_STEPS_PLAYED, (n) => SCENES[n] ?? [], DEMO_TAGLINE);
 export const DEMO_SCENES = Object.values(SCENES).flat();
+
+/** The Deltek demo as one example for the guided-demo screens. */
+export const DELTEK_DEMO: DemoExample = {
+  title: { main: "AI in project management", sub: "a guided demo" },
+  tagline: DEMO_TAGLINE,
+  cover: {
+    icon: "chart",
+    title: DEMO_FIRM,
+    text: "A fictional engineering firm with about 120 active projects, much of it audited government work. Its project-controls lead wants AI to flag projects at risk and draft weekly status reports.",
+  },
+  endNote: "Harbor & Pine Engineering is fictional and every figure is an example. Costs are computed by the app from example list prices; nothing here calls a model.",
+  nexLine: `${DEMO_FIRM} runs about 120 projects, many of them audited government work.`,
+  idea: DEMO_IDEA,
+  planTitle: DEMO_TITLE,
+  steps: DEMO_STEPS,
+  kept: DEMO_KEPT,
+  questions: DEMO_QUESTIONS,
+  answers: DEMO_ANSWERS,
+  facts: DEMO_FACTS,
+  plan: DEMO_PLAN,
+  stack: DEMO_STACK,
+  report: DEMO_REPORT,
+  questionAt: { "q-pick": 0, "q-audit": 3, "q-skip": 5, "q-done": 6 },
+  stepsPlayed: DEMO_STEPS_PLAYED,
+  beats: DEMO_BEATS,
+  keyStep: DEMO_KEY_STEP,
+};
