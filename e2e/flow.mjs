@@ -233,6 +233,24 @@ for (const [tag, viewport] of [['desktop', { width: 1366, height: 768 }], ['mobi
   await page.close();
 }
 
+// /dummy's downloads: both links serve their files, and every carousel slide fits its page.
+{
+  const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+  watch(page);
+  await page.goto(`${fixture}/dummy`);
+  for (const [name, type] of [['Video', 'video/mp4'], ['Carousel', 'application/pdf']]) {
+    const href = await page.getByRole('link', { name: new RegExp(`Download the ${name}`) }).getAttribute('href');
+    const res = await page.request.get(`${fixture}${href}`);
+    if (!res.ok() || !(res.headers()['content-type'] ?? '').startsWith(type)) fail(`/dummy: the ${name.toLowerCase()} download should serve ${type}`);
+  }
+  await page.goto(`${fixture}/dummy/carousel`);
+  const slides = await page.locator('[data-slide]').count();
+  const over = await page.$$eval('[data-slide] > div', (els) => els.filter((e) => e.scrollHeight > e.clientHeight + 1).length);
+  if (slides < 8 || over) fail(`/dummy carousel: ${slides} slides, ${over} overflowing`);
+  console.log(`/dummy downloads: video and carousel served; carousel has ${slides} slides, all fit`);
+  await page.close();
+}
+
 // The admin page: locked without the key; with it, the visits, the demo views and the ideas from this run.
 {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } });

@@ -4,7 +4,9 @@ import { ACT, HOLD, beatsOf, findCue, locate, scene, startsOf, streamMs, titlePl
 import { DEMO_BEATS, DEMO_SCENES, DEMO_STEPS_PLAYED } from "@/lib/demo/script";
 import { budgetCapOf, isAnswered } from "@/lib/flow/questions";
 import { hastyCost, optionMonthly, stackCost, usd } from "@/lib/flow/cost";
-import { CHAT, CUSTOMERS, DECISIONS, INDEX, PRIVATE, PRIVATE_COST, STORY, STORY_BEATS, STORY_GROUPS, STORY_SCENES, STORY_STEPS, stateAfter } from "@/lib/demo/decisions";
+import { BIDS, DECISIONS, DRAFT, LIBRARY, PRIVATE, PRIVATE_COST, STORY, STORY_BEATS, STORY_FILES, STORY_GROUPS, STORY_SCENES, STORY_STEPS, STORY_TAKEAWAY, SURPRISES, stateAfter } from "@/lib/demo/decisions";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 import { UNIVERSAL_DEMO, UNIVERSAL_SCENES } from "@/lib/demo/universal";
 
 describe("demo timeline", () => {
@@ -129,38 +131,52 @@ describe("how Nex decides (/dummy)", () => {
     expect(STORY_STEPS).toHaveLength(STORY.length + 1);
   });
 
-  it("plays as one continuous picture: only scenes, no title or end cards", () => {
+  it("plays as one continuous picture: a hook, the areas, then the takeaway", () => {
     expect(STORY_BEATS.every((b) => b.kind === "scene")).toBe(true);
     expect(STORY_BEATS).toHaveLength(STORY_SCENES.length);
-    const last = STORY_BEATS.at(-1);
-    expect(last?.kind === "scene" && last.scene.id).toBe("final");
+    expect(STORY_SCENES[0]).toMatchObject({ id: "hook", phase: "intro" });
+    expect(STORY_SCENES.at(-1)).toMatchObject({ id: "final", caption: STORY_TAKEAWAY });
+    for (const s of STORY_SCENES) expect(s.cue).toBeTruthy();
   });
 
   it("evolves the decisions step by step until all seven are settled", () => {
     expect(Object.keys(stateAfter(0))).toHaveLength(0);
     expect(Object.keys(stateAfter(1))).toEqual(["ai"]);
+    expect(stateAfter(1).ai?.value).toMatch(/no for prices/);
     const final = stateAfter(STORY.length);
     expect(Object.keys(final).sort()).toEqual([...DECISIONS].sort());
-    // The model is refined twice: first its size, then the named model, remembering what it was.
-    expect(final.model?.by).toEqual(["cost", "tech"]);
-    expect(final.model?.was).toBe("A small language model");
+    // The model is refined three times, remembering what it was: size, then origin, then the named model.
+    expect(final.model?.by).toEqual(["cost", "data", "tech"]);
+    expect(final.model?.value).toBe(DRAFT.model);
   });
 
-  it("quotes costs the app computes, with and without a private model for confidential customers", () => {
-    const data = stateAfter(STORY_GROUPS.indexOf("data") + 1);
-    expect(data.cost?.value).toContain(usd(optionMonthly(CHAT) + optionMonthly(INDEX) + optionMonthly(PRIVATE)));
+  it("quotes costs the app computes, with and without a private AI for the secret bids", () => {
+    const base = optionMonthly(DRAFT) + optionMonthly(LIBRARY);
+    expect(stateAfter(2).cost?.value).toContain(usd(base));
+    expect(stateAfter(STORY_GROUPS.indexOf("data") + 1).cost?.value).toContain(usd(base + optionMonthly(PRIVATE)));
     const final = stateAfter(STORY.length);
-    expect(final.cost?.value).toContain(usd(optionMonthly(CHAT) + optionMonthly(INDEX)));
+    expect(final.cost?.value).toContain(usd(base));
     expect(final.cost?.was).toContain(usd(PRIVATE_COST));
-    for (const s of STORY_SCENES) expect(s.cue).toBeTruthy();
   });
 
-  it("splits the route by customer once the data area comes in", () => {
+  it("splits normal and secret bids once data and law come in, and keeps AI away from the secret ones", () => {
     expect(stateAfter(2).deploy).toBeUndefined();
-    const split = stateAfter(STORY.length).deploy?.split;
-    expect(split).toBeDefined();
-    expect(split!.fine + split!.restricted).toBe(CUSTOMERS.total);
-    expect(split!.restricted).toBe(CUSTOMERS.restricted);
-    expect(stateAfter(STORY.length).deploy?.by).toEqual(["data", "tech"]);
+    const deploy = stateAfter(STORY.length).deploy;
+    expect(deploy?.split?.ok).toBe(BIDS.total - BIDS.secret);
+    expect(deploy?.split?.held).toBe(BIDS.secret);
+    expect(deploy?.by).toEqual(["data", "people"]);
+    expect(deploy?.value).toMatch(/secret bids: no AI/);
+  });
+
+  it("has three surprises, each one a decision the story makes", () => {
+    const final = stateAfter(STORY.length);
+    expect(SURPRISES).toHaveLength(3);
+    expect(final.ai?.value).toMatch(/no for prices/);
+    expect(final.review?.value).toMatch(/signs off every answer/);
+    expect(final.deploy?.value).toMatch(/no AI/);
+  });
+
+  it("ships the video and carousel the page offers for download", () => {
+    for (const f of Object.values(STORY_FILES)) expect(existsSync(join(process.cwd(), "public", f))).toBe(true);
   });
 });

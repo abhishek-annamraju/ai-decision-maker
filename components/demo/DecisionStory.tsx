@@ -13,6 +13,7 @@ import {
   STORY,
   STORY_BEATS,
   STORY_CONTEXT,
+  STORY_FILES,
   STORY_GROUPS,
   STORY_IDEA,
   STORY_STEPS,
@@ -20,6 +21,7 @@ import {
   factorName,
   stateAfter,
   type DecisionKey,
+  type Split,
   type StoryScene,
 } from "@/lib/demo/decisions";
 import { GROUP_NAMES, type FactorGroup } from "@/lib/flow/questions";
@@ -27,7 +29,7 @@ import { LEVEL_IDS, LEVELS } from "@/lib/levels";
 import { LEVEL_CLASSES } from "@/lib/theme";
 
 /** Each factor area's colour, from the app's tokens; the same areas as the Decision Factor Map. */
-const TONE: Record<FactorGroup, string> = {
+export const TONE: Record<FactorGroup, string> = {
   work: "var(--foreground)",
   cost: "var(--warning)",
   data: "var(--accent-2)",
@@ -35,7 +37,7 @@ const TONE: Record<FactorGroup, string> = {
   tech: "var(--accent)",
   people: "var(--success)",
 };
-const tint = (g: FactorGroup, pct: number): CSSProperties => ({ background: `color-mix(in srgb, ${TONE[g]} ${pct}%, var(--surface))` });
+export const tint = (g: FactorGroup, pct: number): CSSProperties => ({ background: `color-mix(in srgb, ${TONE[g]} ${pct}%, var(--surface))` });
 
 interface Line {
   d: string;
@@ -43,18 +45,20 @@ interface Line {
   key: string;
 }
 
-/** Customers whose tickets may reach a model, and those whose contracts forbid it: a bar, with the counts in words. */
-function CustomerSplit({ fine, restricted }: { fine: number; restricted: number }) {
+/** What may use AI and what may not, as a bar, with both counts in words. */
+export function SplitBar({ s, large }: { s: Split; large?: boolean }) {
   return (
-    <span className="grid gap-1" role="img" aria-label={`${fine} customers may use a model, ${restricted} confidential may not`}>
-      <span aria-hidden="true" className="flex h-2 gap-0.5 overflow-hidden rounded-full">
-        <span className="rounded-l-full" style={{ flex: fine, background: "var(--accent-2)" }} />
-        <span className="min-w-2 rounded-r-full" style={{ flex: restricted, background: "var(--danger)" }} />
+    <span className="grid gap-1" role="img" aria-label={`${s.ok} ${s.okLabel} and ${s.held} ${s.heldLabel} ${s.noun}`}>
+      <span aria-hidden="true" className={clsx("flex gap-0.5 overflow-hidden rounded-full", large ? "h-4" : "h-2")}>
+        <span className="rounded-l-full" style={{ flex: s.ok, background: "var(--accent-2)" }} />
+        <span className="min-w-2 rounded-r-full" style={{ flex: s.held, background: "var(--danger)" }} />
       </span>
-      <span aria-hidden="true" className="flex justify-between gap-1 text-[0.65rem] font-semibold text-muted">
-        <span>{fine} fine</span>
+      <span aria-hidden="true" className={clsx("flex justify-between gap-1 font-semibold text-muted", large ? "text-xl" : "text-[0.65rem]")}>
+        <span>
+          {s.ok} {s.okLabel}
+        </span>
         <span className="inline-flex items-center gap-0.5">
-          <Icon name="lock" size={10} /> {restricted} confidential
+          <Icon name="lock" size={large ? 18 : 10} /> {s.held} {s.heldLabel}
         </span>
       </span>
     </span>
@@ -70,7 +74,7 @@ function CustomerSplit({ fine, restricted }: { fine: number; restricted: number 
 function StoryScreen({ s }: { s: StoryScene }) {
   const step = s.step;
   const final = s.phase === "final";
-  const active = final ? null : STORY[step - 1];
+  const active = final || s.phase === "intro" ? null : STORY[step - 1];
   const shown = stateAfter(final ? STORY.length : s.phase === "decisions" ? step : step - 1);
   const changed = new Set<DecisionKey>(active ? (Object.keys(active.changes) as DecisionKey[]) : []);
   const root = useRef<HTMLDivElement>(null);
@@ -113,7 +117,7 @@ function StoryScreen({ s }: { s: StoryScene }) {
   return (
     <div ref={root} className="relative mx-auto grid w-full max-w-6xl gap-4">
       <header className="flex flex-wrap items-end justify-between gap-2">
-        <div className="min-w-0">
+        <div data-story="idea" className="min-w-0">
           <p className="text-xs font-semibold uppercase tracking-wider text-muted">{STORY_CONTEXT}</p>
           <h2 className="font-display text-base font-semibold leading-tight sm:text-lg">“{STORY_IDEA}”</h2>
         </div>
@@ -123,7 +127,7 @@ function StoryScreen({ s }: { s: StoryScene }) {
           </p>
         ) : (
           <p className="inline-flex items-center gap-1.5 rounded-full bg-accent-soft px-3 py-1 text-xs font-semibold">
-            <Icon name="star" size={12} /> All six areas weighed
+            <Icon name="star" size={12} /> {final ? "All six areas weighed" : "Seven decisions to make"}
           </p>
         )}
       </header>
@@ -227,7 +231,7 @@ function StoryScreen({ s }: { s: StoryScene }) {
               {d ? (
                 <>
                   <p className={clsx("text-sm font-semibold leading-snug", k === "cost" && "font-mono")}>{d.value}</p>
-                  {d.split && <CustomerSplit {...d.split} />}
+                  {d.split && <SplitBar s={d.split} />}
                   {fresh && d.was && <p className="text-[0.7rem] text-muted line-through">{d.was}</p>}
                   <p className="line-clamp-3 text-[0.72rem] leading-snug text-muted" title={d.why}>
                     {d.why}
@@ -248,12 +252,28 @@ function StoryScreen({ s }: { s: StoryScene }) {
 
       {final && (
         <NexSays
-          moment={{ emotion: "star", line: "That's how I decide: the work first, then cost, data, risk, tech and people. Confidential customers get their own route." }}
+          moment={{ emotion: "star", line: "No AI for the prices or the secret bids, and a person signs every answer. That's the right amount of AI." }}
           size={52}
           glow
         />
       )}
     </div>
+  );
+}
+
+function Download({ href, label, title }: { href: string; label: string; title: string }) {
+  return (
+    <a
+      href={href}
+      download
+      title={title}
+      className="inline-flex min-h-9 items-center gap-1.5 rounded-full border bg-surface px-3 text-sm font-semibold transition hover:border-accent focus-visible:outline-2 focus-visible:outline-accent"
+    >
+      <Icon name="download" size={15} />
+      <span className="sr-only">Download the </span>
+      {label}
+      <span className="sr-only"> for LinkedIn</span>
+    </a>
   );
 }
 
@@ -286,6 +306,12 @@ export function DecisionStory() {
       }
       captionsBelow
       bare
+      actions={
+        <div data-story="downloads" className="flex shrink-0 gap-1.5">
+          <Download href={STORY_FILES.video} label="Video" title="Download the video (MP4) for LinkedIn" />
+          <Download href={STORY_FILES.carousel} label="Carousel" title="Download the carousel (PDF) for LinkedIn" />
+        </div>
+      }
       renderScreen={(scene) => <StoryScreen s={scene} />}
     />
   );

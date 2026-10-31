@@ -97,7 +97,27 @@ The example and its script are in `lib/demo/universal.ts`.
 
 ## How Nex decides: `/dummy`
 
-An infographic in motion, played with the same player as `/deltek-demo` but bare: it starts as soon as the page opens and plays straight through on the chart, with captions streaming over it. There is no cover, no step list and no title card between areas; the controls underneath pause, seek, change speed and replay. One idea, "Build a chat interface over our internal critical bug tracker" at a fictional software company, meets the decision factors one area at a time: the work itself first, then cost, data and law, quality and risk, tech and vendors, and people. The twist is in data and law: 3 of the company's 40 customers have contracts that forbid sending their data to an AI provider, so the plan splits by customer. A private GPU model for them would take the cost from about $108 to $3,008 a month; once tech shows the tracker's own fields answer most questions about those tickets, they get no model at all. As each area comes in, arrows run to the decisions it changes and those cards update, showing what they were before. The seven decisions are: is AI needed, which model, where to deploy, human review, build or buy, cost and compliance. It ends with all seven settled, each with its reasons. The data is in `lib/demo/decisions.ts`; costs come from the app's own arithmetic.
+An infographic in motion, played with the same player as `/deltek-demo` but bare: it starts as soon as the page opens and plays straight through on the chart, with captions streaming over it. There is no cover, no step list and no title card between areas; the controls underneath pause, seek, change speed and replay.
+
+The story is written for a general audience. It opens on a question, "Should AI write your government bid?", and follows one idea at a fictional firm that bids for government work through the six factor areas: the work itself, cost, data and law, quality and risk, tech and vendors, and people. As each area comes in, arrows run to the decisions it changes and those cards update, showing what they were before. The seven decisions are: is AI needed, which model, where to run it, human review, build or buy, cost and the rules to follow. Three surprises carry it: AI never touches the prices, a person signs every answer, and the 4 bids a year with secret government information get no AI at all (a private AI just for them would take the cost from about $83 to $2,983 a month). It ends on the takeaway: the right amount of AI for each part, and none where it doesn't belong. The data is in `lib/demo/decisions.ts`; costs come from the app's own arithmetic.
+
+### Downloads for LinkedIn
+
+`/dummy` offers two downloads in its header:
+- **Video:** `public/media/how-nex-decides.mp4`, 1920×1080 H.264, about 105 seconds, recorded as the story plays, without the controls, ending on where to try it.
+- **Carousel:** `public/media/how-nex-decides-carousel.pdf`, 11 pages of 1080×1350 (LinkedIn's 4:5 document size): the hook, the idea, one slide per factor area with what it decided, the three surprises, all seven decisions, and the takeaway. Its source is `/dummy/carousel` (not indexed).
+
+Both are rendered from the story, so after changing it, render them again and commit the files. This needs a production server and ffmpeg with libx264:
+
+```bash
+npm run build && npm start
+```
+
+```bash
+npm run export:dummy
+```
+
+The export fails if a carousel slide overflows its page; the unit tests check both files exist.
 
 ## Admin: `/admin`
 
@@ -144,7 +164,7 @@ npm test
 npm run build
 ```
 
-The browser test plays the six steps at desktop and mobile widths (drops a sub-step, adds one, keeps or changes Nex's picks while the answer cards lock in, plans, chats with Nex about a card, finds the stack and checks the cost working, compliance and deployments, then generates the report and opens a blueprint step and a factor) and checks the no-key message. It then steps through every moment of `/deltek-demo` and `/demo` on both sizes, checking each one finds what it points at, that a scripted click really picks an answer (again after going back), and that nothing is wider than the screen. Last, it checks `/admin`: locked, a wrong key refused, then open with the ideas, demo views and visitors from its own run, and locked again. It fails on console errors and on any page wider than the screen. The store's tests also run against a real Postgres when `TEST_DATABASE_URL` is set. It needs Playwright, a fixture-mode server on port 3000 (`AI_FIT_CHECK_FAKE_ANALYSIS=1 ADMIN_KEY=e2e-admin-key npm start -- -p 3000`) and a keyless one on 3001 (`npm start -- -p 3001`):
+The browser test plays the six steps at desktop and mobile widths (drops a sub-step, adds one, keeps or changes Nex's picks while the answer cards lock in, plans, chats with Nex about a card, finds the stack and checks the cost working, compliance and deployments, then generates the report and opens a blueprint step and a factor) and checks the no-key message. It then steps through every moment of `/deltek-demo`, `/demo` and `/dummy` on both sizes, checking each one finds what it points at, that a scripted click really picks an answer (again after going back), and that nothing is wider than the screen. Last, it checks `/admin`: locked, a wrong key refused, then open with the ideas, demo views and visitors from its own run, and locked again. It fails on console errors and on any page wider than the screen. The store's tests also run against a real Postgres when `TEST_DATABASE_URL` is set. It needs Playwright, a fixture-mode server on port 3000 (`AI_FIT_CHECK_FAKE_ANALYSIS=1 ADMIN_KEY=e2e-admin-key npm start -- -p 3000`) and a keyless one on 3001 (`npm start -- -p 3001`):
 
 ```bash
 npm run e2e

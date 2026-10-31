@@ -9,7 +9,8 @@
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
-    "e2e": "node e2e/flow.mjs"
+    "e2e": "node e2e/flow.mjs",
+    "export:dummy": "node scripts/export-dummy.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.3.0",

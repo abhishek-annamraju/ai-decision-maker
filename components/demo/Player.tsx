@@ -53,6 +53,8 @@ export interface PlayerProps<S extends Scene> {
   captionsBelow?: boolean;
   /** Just the screen and the controls: no step list and no cover; it plays as soon as the page opens. */
   bare?: boolean;
+  /** Extra buttons in the header, beside "Try it on your idea" (shown on phones too). */
+  actions?: ReactNode;
 }
 
 /**
@@ -179,6 +181,7 @@ export function Player<S extends Scene>(p: PlayerProps<S>) {
         <header className="flex shrink-0 flex-col gap-1 pb-2">
           <div className="flex items-center gap-2 sm:gap-3">
             <h1 className="min-w-0 flex-1 truncate font-display text-base font-semibold sm:text-lg">{p.title}</h1>
+            {p.actions}
             <Link
               href="/"
               prefetch={false}
