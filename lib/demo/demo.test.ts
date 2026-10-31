@@ -4,7 +4,7 @@ import { ACT, HOLD, beatsOf, findCue, locate, scene, startsOf, streamMs, titlePl
 import { DEMO_BEATS, DEMO_SCENES, DEMO_STEPS_PLAYED } from "@/lib/demo/script";
 import { budgetCapOf, isAnswered } from "@/lib/flow/questions";
 import { hastyCost, optionMonthly, stackCost, usd } from "@/lib/flow/cost";
-import { BASE_COST, BIDS, DECISIONS, DRAFT, EXTRACT, LIBRARY, PARTS, PRIVATE, PRIVATE_COST, partsAfter, STORY, STORY_BEATS, STORY_FILES, STORY_GROUPS, STORY_SCENES, STORY_STEPS, STORY_TAKEAWAY, stateAfter } from "@/lib/demo/decisions";
+import { BASE_COST, BIDS, DECISIONS, DRAFT, EXTRACT, LIBRARY, PARTS, PRIVATE, PRIVATE_COST, partsAfter, STORY, STORY_BEATS, STORY_FILES, STORY_GROUPS, STORY_SCENES, STORY_STEPS, STORY_TAKEAWAY, PACE, stateAfter, storyBeats } from "@/lib/demo/decisions";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { UNIVERSAL_DEMO, UNIVERSAL_SCENES } from "@/lib/demo/universal";
@@ -190,6 +190,22 @@ describe("how Nex decides (/dummy)", () => {
     expect(final.ai?.value).toMatch(/none for prices/);
     expect(final.review?.value).toMatch(/signs off every answer/);
     expect(final.deploy?.value).toMatch(/no AI/);
+  });
+
+  it("plays as scripted by default, and in 60 to 75 seconds with cards at the recording speed", () => {
+    expect(storyBeats()).toBe(STORY_BEATS);
+    const beats = storyBeats(2);
+    const real = beats.reduce((t, b) => t + b.ms, 0) / 2;
+    expect(real).toBeGreaterThanOrEqual(60_000);
+    expect(real).toBeLessThanOrEqual(75_000);
+    const ids = beats.map((b) => (b.kind === "scene" ? b.scene.id : b.kind));
+    expect(ids[0]).toBe("title-card");
+    expect(ids.at(-1)).toBe("end-card");
+    expect(ids.slice(1, -1)).toEqual(STORY_SCENES.map((s) => s.id));
+    // Every caption still holds long enough to finish reading; the summary stays up at least five seconds.
+    for (const b of beats) if (b.kind === "scene" && b.scene.caption) expect(b.ms / 2).toBeGreaterThanOrEqual(PACE.hold);
+    const final = beats.find((b) => b.kind === "scene" && b.scene.phase === "final")!;
+    expect(final.ms / 2).toBeGreaterThanOrEqual(PACE.final);
   });
 
   it("ships the video and carousel the page offers for download", () => {

@@ -3,7 +3,7 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import Link from "next/link";
 import { clsx } from "clsx";
-import { NexSays } from "@/components/nex/Nex";
+import { Nex, NexSays } from "@/components/nex/Nex";
 import { Player } from "@/components/demo/Player";
 import { Icon } from "@/components/ui/Icon";
 import {
@@ -11,7 +11,7 @@ import {
   DECISION_INFO,
   GROUP_ICONS,
   STORY,
-  STORY_BEATS,
+  STORY_CARDS,
   STORY_CONTEXT,
   STORY_FILES,
   STORY_GROUPS,
@@ -21,6 +21,7 @@ import {
   factorName,
   partsAfter,
   stateAfter,
+  storyBeats,
   type DecisionKey,
   type Split,
   type StoryScene,
@@ -312,6 +313,30 @@ function StoryScreen({ s }: { s: StoryScene }) {
   );
 }
 
+/** The recording's title and end cards: plain type on the stage, no chart. */
+function StoryCard({ s }: { s: StoryScene }) {
+  const end = s.phase === "end";
+  const c = STORY_CARDS;
+  return (
+    <div className="absolute inset-0 grid place-items-center p-6 text-center">
+      <div className="grid max-w-3xl justify-items-center gap-5 motion-safe:animate-[rise-in_0.5s_ease-out]">
+        <Nex emotion={end ? "star" : "think"} size={88} />
+        <p className="text-balance font-display text-3xl font-semibold leading-tight sm:text-5xl">{end ? c.end.headline : c.title.headline}</p>
+        {end ? (
+          <div className="grid gap-1.5">
+            <p className="text-lg sm:text-2xl">
+              {c.end.cta}: <span className="font-semibold text-accent">{c.end.site}</span>
+            </p>
+            <p className="text-sm font-semibold text-muted sm:text-base">{c.end.by}</p>
+          </div>
+        ) : (
+          <p className="text-balance text-lg text-muted sm:text-2xl">{c.title.sub}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function Download({ href, label, title }: { href: string; label: string; title: string }) {
   return (
     <a
@@ -332,7 +357,7 @@ function Download({ href, label, title }: { href: string; label: string; title: 
  * /dummy: how Nex decides, played like a video. Each step brings in one factor area, starting with the
  * work itself, and the decisions evolve as it does.
  */
-export function DecisionStory() {
+export function DecisionStory({ speed }: { speed?: number }) {
   return (
     <Player
       title={
@@ -342,7 +367,9 @@ export function DecisionStory() {
       }
       tagline={STORY_TAGLINE}
       steps={STORY_STEPS}
-      beats={STORY_BEATS}
+      beats={storyBeats(speed)}
+      speed={speed}
+      recording={!!speed}
       keyStep={1}
       cover={{
         icon: "idea",
@@ -359,11 +386,12 @@ export function DecisionStory() {
       bare
       actions={
         <div data-story="downloads" className="flex shrink-0 gap-1.5">
-          <Download href={STORY_FILES.video} label="Video" title="Download the video (MP4) for LinkedIn" />
+          <Download href={STORY_FILES.video} label="Video" title="Download the video (MP4, 16:9) for LinkedIn" />
+          <Download href={STORY_FILES.portrait} label="Video 4:5" title="Download the portrait video (MP4, 4:5) for phones" />
           <Download href={STORY_FILES.carousel} label="Carousel" title="Download the carousel (PDF) for LinkedIn" />
         </div>
       }
-      renderScreen={(scene) => <StoryScreen s={scene} />}
+      renderScreen={(scene) => (scene.phase === "title" || scene.phase === "end" ? <StoryCard s={scene} /> : <StoryScreen s={scene} />)}
     />
   );
 }

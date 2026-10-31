@@ -55,6 +55,10 @@ export interface PlayerProps<S extends Scene> {
   bare?: boolean;
   /** Extra buttons in the header, beside "Try it on your idea" (shown on phones too). */
   actions?: ReactNode;
+  /** The speed it starts at (1 = as scripted). */
+  speed?: number;
+  /** For screen recording: no playback controls and no header buttons (Space still plays and pauses). */
+  recording?: boolean;
 }
 
 /**
@@ -73,7 +77,7 @@ export function Player<S extends Scene>(p: PlayerProps<S>) {
   const { i, t } = pos;
   const [playing, setPlaying] = useState(!!p.bare);
   const [started, setStarted] = useState(!!p.bare);
-  const [speed, setSpeed] = useState(1);
+  const [speed, setSpeed] = useState(p.speed ?? 1);
   const reduced = !!useReducedMotion();
   const beat = all[Math.min(i, last)];
   const now = starts[Math.min(i, last)] + t;
@@ -181,14 +185,16 @@ export function Player<S extends Scene>(p: PlayerProps<S>) {
         <header className="flex shrink-0 flex-col gap-1 pb-2">
           <div className="flex items-center gap-2 sm:gap-3">
             <h1 className="min-w-0 flex-1 truncate font-display text-base font-semibold sm:text-lg">{p.title}</h1>
-            {p.actions}
-            <Link
-              href="/"
-              prefetch={false}
-              className="hidden min-h-9 shrink-0 items-center rounded-full border bg-surface px-4 text-sm font-semibold transition hover:border-accent sm:inline-flex"
-            >
-              Try it on your idea
-            </Link>
+            {!p.recording && p.actions}
+            {!p.recording && (
+              <Link
+                href="/"
+                prefetch={false}
+                className="hidden min-h-9 shrink-0 items-center rounded-full border bg-surface px-4 text-sm font-semibold transition hover:border-accent sm:inline-flex"
+              >
+                Try it on your idea
+              </Link>
+            )}
           </div>
           <p className="text-balance font-display text-[15px] font-semibold leading-snug text-accent sm:text-lg">{p.tagline}</p>
         </header>
@@ -210,7 +216,7 @@ export function Player<S extends Scene>(p: PlayerProps<S>) {
                 </EndCard>
               }
             />
-            <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-t px-3 py-1.5 sm:flex-nowrap sm:gap-2" role="group" aria-label="Playback">
+            <div className={clsx("flex shrink-0 flex-wrap items-center gap-1.5 border-t px-3 py-1.5 sm:flex-nowrap sm:gap-2", p.recording && "hidden")} role="group" aria-label="Playback">
               <button
                 type="button"
                 onClick={() => go(t > 1500 ? i : i - 1)}
@@ -524,7 +530,7 @@ function Overlay({
           <Cursor x={tip.x} y={tip.y} reduced={reduced} pressed={scene.action === "click" && acted && t < ACT + 250} />
         </>
       )}
-      <Subtitle key={beatIndex} scene={scene} top={!!box?.low && !captionsBelow} scroller={scroller} />
+      {scene.caption && <Subtitle key={beatIndex} scene={scene} top={!!box?.low && !captionsBelow} scroller={scroller} />}
       {/* For the browser test: whether this moment's target is on screen. */}
       <span hidden data-demo-cue={scene.cue ? (box ? "found" : "missing") : "none"} data-demo-scene={scene.id} data-demo-ms={scene.ms} />
     </>

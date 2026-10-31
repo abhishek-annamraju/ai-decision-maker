@@ -103,11 +103,14 @@ The story is written for a general audience. It opens on a question, "Should AI 
 
 ### Downloads for LinkedIn
 
-`/dummy` offers two downloads in its header:
-- **Video:** `public/media/how-nex-decides.mp4`, 1920×1080 H.264, about 105 seconds, recorded as the story plays, without the controls, ending on where to try it.
+`/dummy` offers three downloads in its header:
+- **Video:** `public/media/how-nex-decides.mp4`, 1920×1080 H.264, about 75 seconds: recorded from `/dummy?speed=2`, from the title card to the end card.
+- **Video 4:5:** `public/media/how-nex-decides-portrait.mp4`, the same at 1080×1350 with the text about 25% larger, for phones.
 - **Carousel:** `public/media/how-nex-decides-carousel.pdf`, 10 screenshots of the `/dummy` screen itself, one per 1080×1350 page (LinkedIn's 4:5 document size), each taken as its caption finishes: the hook, the split into sub-parts, what each factor area decided (with each sub-part's cost, and the data-and-law question that sets up the twist), and the end.
 
-Both are recorded from the page, so after changing the story or the screen, record them again and commit the files. This needs a production server and ffmpeg with libx264:
+**Recording mode.** `/dummy?speed=N` (0.5 to 4) is for screen recording: captions stream and the cursor moves N times faster, but each finished caption still holds 1.3 seconds and the final summary at least 5. It opens on a title card ("Should AI write our government bids?") and closes on an end card (the takeaway, where to try it, and the author's name), and hides the playback controls and buttons; Space still plays and pauses. `?speed=2` runs about 75 seconds from title to end card, `?speed=1.6` about 86. Without the parameter the page plays as scripted (about 113 seconds, no cards).
+
+All three are recorded from the page, so after changing the story or the screen, record them again and commit the files. This needs a production server and ffmpeg with libx264:
 
 ```bash
 npm run build && npm start

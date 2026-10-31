@@ -1,5 +1,5 @@
 import type { IconName } from "@/components/ui/Icon";
-import { scene, scenesOf, type Beat, type PlayerStep, type Scene } from "@/lib/demo/player";
+import { HOLD, scene, scenesOf, type Beat, type PlayerStep, type Scene } from "@/lib/demo/player";
 import { optionMonthly, usd } from "@/lib/flow/cost";
 import { FACTORS, type FactorGroup, type LeverId } from "@/lib/flow/questions";
 import type { StackOption } from "@/lib/flow/schema";
@@ -18,7 +18,11 @@ export const STORY_CONTEXT = "A fictional firm that bids for government work · 
 export const STORY_HOOK = "Should AI write your government bid?";
 export const STORY_TAKEAWAY = "Good AI decisions aren’t AI everywhere. They’re the right amount of AI for each part, and none where it doesn’t belong.";
 /** The downloads for LinkedIn, recorded from /dummy itself by `npm run export:dummy` (see the README). */
-export const STORY_FILES = { video: "/media/how-nex-decides.mp4", carousel: "/media/how-nex-decides-carousel.pdf" };
+export const STORY_FILES = {
+  video: "/media/how-nex-decides.mp4",
+  portrait: "/media/how-nex-decides-portrait.mp4",
+  carousel: "/media/how-nex-decides-carousel.pdf",
+};
 
 /** Bids a year, and how many hold secret government information. */
 export const BIDS = { total: 40, secret: 4 };
@@ -296,8 +300,11 @@ export const STORY_STEPS: PlayerStep[] = [
   },
 ];
 
-/** "intro" shows the idea and seven open decisions; "factors" lights an area; "decisions" applies its changes. */
-export type StoryScene = Scene & { step: number; phase: "intro" | "factors" | "decisions" | "final" };
+/**
+ * "title" and "end" are the recording's cards; "intro" shows the idea and seven open decisions;
+ * "factors" lights an area; "decisions" applies its changes.
+ */
+export type StoryScene = Scene & { step: number; phase: "title" | "intro" | "factors" | "decisions" | "final" | "end" };
 
 const priced = PARTS.filter((p) => p.option)
   .sort((a, b) => partCost(b) - partCost(a))
@@ -364,6 +371,43 @@ const SCENES: StoryScene[][] = [
 ];
 
 export const STORY_TAGLINE = "How to decide the right amount of AI, one factor at a time.";
+
+/** The recording's cards, shown only when a speed is chosen (see storyBeats). */
+export const STORY_CARDS = {
+  title: { headline: "Should AI write our government bids?", sub: "Let's decide the right amount of AI, one factor at a time." },
+  end: {
+    headline: "Good AI decisions aren't AI everywhere. They're the right amount for each part.",
+    cta: "Try it on your own idea",
+    site: "ai-fitment-checker.vercel.app",
+    by: "Abhishek Annamraju",
+  },
+};
+/** Real seconds each card stays up, whatever the speed; and how long a finished caption holds when sped up. */
+export const PACE = { title: 2500, end: 3000, hold: 1300, final: 5000 };
 /** One continuous picture: the scenes back to back, with no title cards between the areas. */
 export const STORY_BEATS: Beat<StoryScene>[] = scenesOf(STORY_STEPS, (n) => SCENES[n - 1] ?? []);
 export const STORY_SCENES = SCENES.flat();
+
+/**
+ * The timeline at a chosen speed, for recording: the clock runs `speed` times faster, so captions
+ * stream and the cursor moves that much faster, but each finished caption still holds PACE.hold of
+ * real time, the summary at least PACE.final, and the title and end cards their own real lengths.
+ * With no speed, the scripted timeline as the page normally plays it.
+ */
+export function storyBeats(speed?: number): Beat<StoryScene>[] {
+  if (!speed) return STORY_BEATS;
+  const real = (ms: number) => ms * speed;
+  const card = (id: string, phase: "title" | "end", step: number, ms: number): Beat<StoryScene> => ({
+    kind: "scene",
+    step,
+    ms: real(ms),
+    scene: { ...scene(id, "spotlight", ""), ms: real(ms), step, phase },
+  });
+  const paced = STORY_BEATS.map((b) => {
+    if (b.kind !== "scene") return b;
+    let ms = b.scene.ms - HOLD + real(PACE.hold);
+    if (b.scene.phase === "final") ms = Math.max(ms, real(PACE.final));
+    return { ...b, ms, scene: { ...b.scene, ms } };
+  });
+  return [card("title-card", "title", 1, PACE.title), ...paced, card("end-card", "end", STORY.length + 1, PACE.end)];
+}

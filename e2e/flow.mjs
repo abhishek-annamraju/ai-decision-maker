@@ -238,12 +238,19 @@ for (const [tag, viewport] of [['desktop', { width: 1366, height: 768 }], ['mobi
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
   watch(page);
   await page.goto(`${fixture}/dummy`);
-  for (const [name, type] of [['Video', 'video/mp4'], ['Carousel', 'application/pdf']]) {
-    const href = await page.getByRole('link', { name: new RegExp(`Download the ${name}`) }).getAttribute('href');
+  for (const [name, type] of [['Video', 'video/mp4'], ['Video 4:5', 'video/mp4'], ['Carousel', 'application/pdf']]) {
+    const href = await page.getByRole('link', { name: `Download the ${name} for LinkedIn`, exact: true }).getAttribute('href');
     const res = await page.request.get(`${fixture}${href}`);
     if (!res.ok() || !(res.headers()['content-type'] ?? '').startsWith(type)) fail(`/dummy: the ${name.toLowerCase()} download should serve ${type}`);
   }
-  console.log('/dummy downloads: video and carousel served');
+  console.log('/dummy downloads: videos and carousel served');
+  // Recording mode: a title card first, no controls or buttons, and Space still plays and pauses.
+  await page.goto(`${fixture}/dummy?speed=2`);
+  await page.getByText('Should AI write our government bids?').waitFor({ timeout: 10_000 });
+  if (await page.getByRole('group', { name: 'Playback' }).isVisible()) fail('/dummy?speed=2: the controls should be hidden');
+  if (await page.getByRole('link', { name: /Download the/ }).count()) fail('/dummy?speed=2: the download buttons should be hidden');
+  if ((await page.locator('[data-demo-scene]').getAttribute('data-demo-scene')) !== 'title-card') fail('/dummy?speed=2: should open on the title card');
+  console.log('/dummy?speed=2: recording mode opens on the title card, no controls');
   await page.close();
 }
 

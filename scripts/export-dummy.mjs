@@ -1,8 +1,9 @@
-// Records the /dummy story into the two LinkedIn files /dummy offers for download:
-//   public/media/how-nex-decides.mp4            the video, 1920×1080, recorded as it plays
+// Records the /dummy story into the LinkedIn files /dummy offers for download:
+//   public/media/how-nex-decides.mp4            the video, 1920×1080, recorded as it plays at /dummy?speed=2
+//   public/media/how-nex-decides-portrait.mp4   the same at 1080×1350 (4:5), with larger text, for phones
 //   public/media/how-nex-decides-carousel.pdf   the carousel: screenshots of the screen at its key
 //                                               moments, one 1080×1350 page each
-// Both are the real screen, with the playback controls and download buttons hidden.
+// All are the real screen, with the playback controls and download buttons hidden.
 // Needs a running server (npm run build && npm start) and ffmpeg with libx264:
 //   npm run export:dummy -- [http://localhost:3000]
 import { createRequire } from 'node:module';
@@ -13,6 +14,8 @@ import { join } from 'node:path';
 
 const { chromium } = createRequire(import.meta.url)('playwright');
 const base = process.argv[2] ?? 'http://localhost:3000';
+/** The videos play at this speed: about 75 seconds from title card to end card (see storyBeats). */
+const SPEED = 2;
 const out = join(process.cwd(), 'public', 'media');
 mkdirSync(out, { recursive: true });
 
@@ -70,10 +73,20 @@ const browser = await chromium.launch();
   rmSync(dir, { recursive: true, force: true });
 }
 
-// ------------------------------------------------------------------ the video
-{
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1.5 });
-  await film(page);
+// ------------------------------------------------------------------ the videos
+/**
+ * Records /dummy?speed=SPEED, its recording mode (title card, the story, end card; no controls), from
+ * the first frame to the last. The frame is the viewport at `scale`: a narrower viewport scaled up
+ * makes the text larger in the picture, which is how the portrait version reads well on phones.
+ */
+async function record({ width, height, scale, name }) {
+  const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
+  await page.goto(`${base}/dummy?speed=${SPEED}`, { waitUntil: 'networkidle' });
+  // It starts playing on load: pause, and go back to the very start.
+  await toggle(page);
+  await page.keyboard.press('ArrowLeft');
+  await page.evaluate(() => document.fonts.ready);
+  await page.waitForTimeout(800);
 
   const dir = mkdtempSync(join(tmpdir(), 'dummy-frames-'));
   const frames = [];
@@ -84,30 +97,27 @@ const browser = await chromium.launch();
     frames.push({ f, t: metadata.timestamp });
     await cdp.send('Page.screencastFrameAck', { sessionId }).catch(() => {});
   });
-  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, maxWidth: 1920, maxHeight: 1080, everyNthFrame: 1 });
-  await page.waitForTimeout(600);
+  const [w, h] = [Math.round(width * scale), Math.round(height * scale)];
+  await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, maxWidth: w, maxHeight: h, everyNthFrame: 1 });
+  await page.waitForTimeout(100);
   await toggle(page);
+  const start = Date.now();
   await page.locator('button[aria-label="Replay"]').waitFor({ state: 'attached', timeout: 240_000 });
-  await page.waitForTimeout(1500);
-  // The last frame: where to try it, over the finished chart.
-  await page.evaluate((site) => {
-    const el = document.createElement('div');
-    el.setAttribute('style', 'position:fixed;inset:0;display:grid;place-items:center;background:var(--background);z-index:99;font-family:var(--font-display), serif;');
-    el.innerHTML = `<div style="text-align:center;display:grid;gap:22px;justify-items:center"><span class="ladder-mark" style="width:56px;height:56px;border-radius:12px"></span><div style="font-size:52px;font-weight:600;color:var(--foreground)">Try it on your own idea</div><div style="font-size:36px;font-weight:600;color:var(--accent)">${site}</div></div>`;
-    document.body.appendChild(el);
-  }, 'ai-fitment-checker.vercel.app');
-  await page.waitForTimeout(3500);
+  const played = (Date.now() - start) / 1000;
   await cdp.send('Page.stopScreencast');
   await page.close();
 
   // Each frame lasts until the next one arrived; ffmpeg turns that into a steady 30 fps.
-  const list = frames.map((x, i) => `file '${x.f}'\nduration ${((frames[i + 1]?.t ?? x.t + 0.5) - x.t).toFixed(4)}`).join('\n') + `\nfile '${frames.at(-1).f}'\n`;
+  const list = frames.map((x, i) => `file '${x.f}'\nduration ${((frames[i + 1]?.t ?? x.t + 0.1) - x.t).toFixed(4)}`).join('\n') + `\nfile '${frames.at(-1).f}'\n`;
   writeFileSync(join(dir, 'list.txt'), list);
-  const file = join(out, 'how-nex-decides.mp4');
-  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(dir, 'list.txt'), '-vf', 'fps=30,scale=1920:1080:flags=lanczos,format=yuv420p', '-c:v', 'libx264', '-preset', 'slow', '-crf', '22', '-movflags', '+faststart', file]);
-  const secs = frames.at(-1).t - frames[0].t;
-  console.log(`video: ${frames.length} frames, ${Math.round(secs)} s → ${file} (${(statSync(file).size / 1e6).toFixed(1)} MB)`);
+  const file = join(out, name);
+  execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'concat', '-safe', '0', '-i', join(dir, 'list.txt'), '-vf', `fps=30,scale=${w}:${h}:flags=lanczos,format=yuv420p`, '-c:v', 'libx264', '-preset', 'slow', '-crf', '22', '-movflags', '+faststart', file]);
+  const secs = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', file]).toString());
+  console.log(`video ${w}×${h}: played ${played.toFixed(1)} s, file ${secs.toFixed(1)} s → ${file} (${(statSync(file).size / 1e6).toFixed(1)} MB)`);
   rmSync(dir, { recursive: true, force: true });
 }
+
+await record({ width: 1280, height: 720, scale: 1.5, name: 'how-nex-decides.mp4' });
+await record({ width: 864, height: 1080, scale: 1.25, name: 'how-nex-decides-portrait.mp4' });
 
 await browser.close();
