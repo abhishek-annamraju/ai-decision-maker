@@ -4,7 +4,7 @@ import { ACT, HOLD, beatsOf, findCue, locate, scene, startsOf, streamMs, titlePl
 import { DEMO_BEATS, DEMO_SCENES, DEMO_STEPS_PLAYED } from "@/lib/demo/script";
 import { budgetCapOf, isAnswered } from "@/lib/flow/questions";
 import { hastyCost, optionMonthly, stackCost, usd } from "@/lib/flow/cost";
-import { DECISIONS, STORY, STORY_GROUPS, STORY_SCENES, STORY_STEPS, stateAfter } from "@/lib/demo/decisions";
+import { DECISIONS, STORY, STORY_BEATS, STORY_GROUPS, STORY_SCENES, STORY_STEPS, stateAfter } from "@/lib/demo/decisions";
 import { UNIVERSAL_DEMO, UNIVERSAL_SCENES } from "@/lib/demo/universal";
 
 describe("demo timeline", () => {
@@ -127,6 +127,13 @@ describe("how Nex decides (/dummy)", () => {
     expect(STORY.map((s) => s.group)).toEqual(STORY_GROUPS);
     expect(STORY_GROUPS[0]).toBe("work");
     expect(STORY_STEPS).toHaveLength(STORY.length + 1);
+  });
+
+  it("plays as one continuous picture: only scenes, no title or end cards", () => {
+    expect(STORY_BEATS.every((b) => b.kind === "scene")).toBe(true);
+    expect(STORY_BEATS).toHaveLength(STORY_SCENES.length);
+    const last = STORY_BEATS.at(-1);
+    expect(last?.kind === "scene" && last.scene.id).toBe("final");
   });
 
   it("evolves the decisions step by step until all seven are settled", () => {

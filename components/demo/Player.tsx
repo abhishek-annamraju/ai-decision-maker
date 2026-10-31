@@ -51,6 +51,8 @@ export interface PlayerProps<S extends Scene> {
   renderScreen: (scene: S, step: number, ctl: Controls) => ReactNode;
   /** Keep the captions at the bottom even when the moment's target is low (for screens whose top must stay visible). */
   captionsBelow?: boolean;
+  /** Just the screen and the controls: no step list and no cover; it plays as soon as the page opens. */
+  bare?: boolean;
 }
 
 /**
@@ -67,8 +69,8 @@ export function Player<S extends Scene>(p: PlayerProps<S>) {
 
   const [pos, setPos] = useState({ i: 0, t: 0 });
   const { i, t } = pos;
-  const [playing, setPlaying] = useState(false);
-  const [started, setStarted] = useState(false);
+  const [playing, setPlaying] = useState(!!p.bare);
+  const [started, setStarted] = useState(!!p.bare);
   const [speed, setSpeed] = useState(1);
   const reduced = !!useReducedMotion();
   const beat = all[Math.min(i, last)];
@@ -95,6 +97,8 @@ export function Player<S extends Scene>(p: PlayerProps<S>) {
     setPlaying(true);
   };
   const toggle = () => (running ? setPlaying(false) : play());
+  // With no end card, the play button itself offers the replay.
+  const replay = !!p.bare && ended && !running;
   const ctl: Controls = {
     playScene: (id) => playFrom(all.findIndex((b) => b.kind === "scene" && b.scene.id === id)),
     pause: () => setPlaying(false),
@@ -124,6 +128,7 @@ export function Player<S extends Scene>(p: PlayerProps<S>) {
 
   // #step-N opens that step; the address follows the step while it plays.
   useEffect(() => {
+    if (p.bare) return;
     const open = () => {
       const n = Number(location.hash.match(/^#step-(\d)$/)?.[1]);
       if (n >= 1 && n <= p.steps.length) playFrom(firstOf(n));
@@ -136,15 +141,15 @@ export function Player<S extends Scene>(p: PlayerProps<S>) {
   // Tell the visit beacon where the viewer is, so /admin can show the steps watched and for how long.
   useEffect(() => {
     const s = p.steps[beat.step - 1];
-    reportDemo({ step: started ? beat.step : null, title: started && s ? `Step ${s.n} · ${s.title}` : "", total: p.steps.length, playing: started && running, done: started && beat.kind === "end" });
-  }, [started, running, beat.step, beat.kind, p.steps]);
+    reportDemo({ step: started ? beat.step : null, title: started && s ? `Step ${s.n} · ${s.title}` : "", total: p.steps.length, playing: started && running, done: started && (beat.kind === "end" || ended) });
+  }, [started, running, ended, beat.step, beat.kind, p.steps]);
   useEffect(() => () => reportDemo(null), []);
 
   useEffect(() => {
-    if (!started) return;
+    if (!started || p.bare) return;
     const h = `#step-${beat.step}`;
     if (location.hash !== h) history.replaceState(null, "", h);
-  }, [beat.step, started]);
+  }, [beat.step, started, p.bare]);
 
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
@@ -215,11 +220,11 @@ export function Player<S extends Scene>(p: PlayerProps<S>) {
               <button
                 type="button"
                 onClick={toggle}
-                aria-label={running ? "Pause" : "Play"}
-                title={running ? "Pause (Space)" : "Play (Space)"}
+                aria-label={running ? "Pause" : replay ? "Replay" : "Play"}
+                title={running ? "Pause (Space)" : replay ? "Replay (Space)" : "Play (Space)"}
                 className="grid size-10 shrink-0 place-items-center rounded-full bg-accent text-accent-contrast shadow-sm hover:bg-accent/90"
               >
-                <PlayIcon name={running ? "pause" : "play"} />
+                {replay ? <Icon name="redo" size={16} /> : <PlayIcon name={running ? "pause" : "play"} />}
               </button>
               <button
                 type="button"
@@ -246,21 +251,22 @@ export function Player<S extends Scene>(p: PlayerProps<S>) {
           </div>
 
           {/* Steps: a column beside the stage on wide screens, a row of icons under it on phones. */}
-          <nav aria-label="Steps" className="shrink-0 lg:w-52">
-            <ol className="flex justify-between gap-1 lg:flex-col lg:justify-start lg:gap-1.5">
-              {p.steps.map((s) => {
-                const on = started && beat.step === s.n && beat.kind !== "end";
-                const key = s.n === p.keyStep;
-                return (
-                  <li key={s.n}>
-                    <button
-                      type="button"
-                      onClick={() => playFrom(firstOf(s.n))}
-                      aria-current={on ? "step" : undefined}
-                      title={`Step ${s.n} · ${s.title}`}
-                      className={clsx(
-                        "flex items-center gap-2 rounded-xl border p-1.5 text-left text-sm transition-colors lg:w-full lg:px-2.5 lg:py-1.5",
-                        on ? "border-accent bg-accent text-accent-contrast shadow-sm" : key ? "border-accent/40 bg-accent-soft hover:border-accent" : "bg-surface hover:border-accent/40"
+          {!p.bare && (
+            <nav aria-label="Steps" className="shrink-0 lg:w-52">
+              <ol className="flex justify-between gap-1 lg:flex-col lg:justify-start lg:gap-1.5">
+                {p.steps.map((s) => {
+                  const on = started && beat.step === s.n && beat.kind !== "end";
+                  const key = s.n === p.keyStep;
+                  return (
+                    <li key={s.n}>
+                      <button
+                        type="button"
+                        onClick={() => playFrom(firstOf(s.n))}
+                        aria-current={on ? "step" : undefined}
+                        title={`Step ${s.n} · ${s.title}`}
+                        className={clsx(
+                          "flex items-center gap-2 rounded-xl border p-1.5 text-left text-sm transition-colors lg:w-full lg:px-2.5 lg:py-1.5",
+                          on ? "border-accent bg-accent text-accent-contrast shadow-sm" : key ? "border-accent/40 bg-accent-soft hover:border-accent" : "bg-surface hover:border-accent/40"
                       )}
                     >
                       <span className="sr-only">
@@ -282,6 +288,7 @@ export function Player<S extends Scene>(p: PlayerProps<S>) {
               })}
             </ol>
           </nav>
+          )}
         </div>
       </div>
     </Clock.Provider>

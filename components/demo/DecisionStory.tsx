@@ -265,6 +265,7 @@ export function DecisionStory() {
         </Link>
       }
       captionsBelow
+      bare
       renderScreen={(scene) => <StoryScreen s={scene} />}
     />
   );

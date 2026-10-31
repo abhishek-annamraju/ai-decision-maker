@@ -97,7 +97,7 @@ The example and its script are in `lib/demo/universal.ts`.
 
 ## How Nex decides: `/dummy`
 
-An infographic in motion, played with the same player as `/deltek-demo`. One sub-step of the Deltek example ("Read PM notes for new risks") meets the decision factors one area at a time: the work itself first, then cost, data and law, quality and risk, tech and vendors, and people. As each area comes in, arrows run to the decisions it changes and those cards update, showing what they were before. The seven decisions are: is AI needed, which model, where to deploy, human review, build or buy, cost and compliance. It ends with all seven settled, each with its reasons. The data is in `lib/demo/decisions.ts`; costs come from the app's own arithmetic.
+An infographic in motion, played with the same player as `/deltek-demo` but bare: it starts as soon as the page opens and plays straight through on the chart, with captions streaming over it. There is no cover, no step list and no title card between areas; the controls underneath pause, seek, change speed and replay. One sub-step of the Deltek example ("Read PM notes for new risks") meets the decision factors one area at a time: the work itself first, then cost, data and law, quality and risk, tech and vendors, and people. As each area comes in, arrows run to the decisions it changes and those cards update, showing what they were before. The seven decisions are: is AI needed, which model, where to deploy, human review, build or buy, cost and compliance. It ends with all seven settled, each with its reasons. The data is in `lib/demo/decisions.ts`; costs come from the app's own arithmetic.
 
 ## Admin: `/admin`
 

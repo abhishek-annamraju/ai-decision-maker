@@ -103,6 +103,11 @@ export function beatsOf<S extends Scene>(steps: PlayerStep[], scenesOf: (step: n
   return b;
 }
 
+/** Just the scenes, back to back: no title cards and no end card (for a timeline that is one continuous picture). */
+export function scenesOf<S extends Scene>(steps: PlayerStep[], scenes: (step: number) => S[]): Beat<S>[] {
+  return steps.flatMap((s) => scenes(s.n).map((sc) => ({ kind: "scene" as const, step: s.n, scene: sc, ms: sc.ms })));
+}
+
 /** Where each beat starts on the timeline, and the total. */
 export function startsOf(beats: Beat[]): { starts: number[]; total: number } {
   const starts: number[] = [];

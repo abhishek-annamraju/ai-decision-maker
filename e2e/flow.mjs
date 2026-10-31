@@ -209,14 +209,16 @@ for (const [tag, viewport] of [['desktop', { width: 1366, height: 768 }], ['mobi
   const page = await browser.newPage({ viewport });
   watch(page);
   await page.goto(`${fixture}/dummy`);
-  await page.getByRole('button', { name: 'Start the demo' }).click();
-  await page.getByRole('button', { name: 'Pause' }).click();
+  // It plays straight away, on the chart itself: no cover, no step list, no title cards.
+  await page.getByRole('button', { name: 'Pause' }).click({ timeout: 10_000 });
+  if (await page.getByRole('button', { name: 'Start the demo' }).count()) fail('/dummy: should play without a cover');
+  if (await page.getByRole('navigation', { name: 'Steps' }).count()) fail('/dummy: should have no step list');
   let moments = 0;
   for (let k = 0; k < 40; k++) {
-    await page.keyboard.press('ArrowRight');
+    if (k) await page.keyboard.press('ArrowRight');
     await page.waitForTimeout(500);
-    if (await page.getByRole('button', { name: 'Replay' }).isVisible()) break;
     const marker = page.locator('[data-demo-scene]');
+    if (!(await marker.count())) fail(`${tag} /dummy: every moment should be on the chart`);
     if (!(await marker.count())) continue;
     const id = await marker.getAttribute('data-demo-scene');
     if ((await marker.getAttribute('data-demo-cue')) === 'missing') fail(`${tag} /dummy: “${id}” points at nothing`);
@@ -224,6 +226,7 @@ for (const [tag, viewport] of [['desktop', { width: 1366, height: 768 }], ['mobi
     if (over > 0) fail(`${tag} /dummy: “${id}” is ${over}px wider than the screen`);
     moments++;
     if (id === 'final' && (await page.getByText('Not decided yet').count())) fail('/dummy: every decision should be settled at the end');
+    if (id === 'final') break;
   }
   if (moments < 13) fail(`${tag} /dummy: only ${moments} moments played`);
   console.log(`${tag}: /dummy plays ${moments} moments, every target found`);

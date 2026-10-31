@@ -1,6 +1,6 @@
 import type { IconName } from "@/components/ui/Icon";
 import { DEMO_FACTS, DEMO_STACK } from "@/lib/demo/deltek";
-import { beatsOf, scene, type Beat, type PlayerStep, type Scene } from "@/lib/demo/player";
+import { scene, scenesOf, type Beat, type PlayerStep, type Scene } from "@/lib/demo/player";
 import { optionMonthly, usd } from "@/lib/flow/cost";
 import { FACTORS, budgetTextOf, type FactorGroup, type LeverId } from "@/lib/flow/questions";
 
@@ -206,5 +206,6 @@ const SCENES: StoryScene[][] = [
 ];
 
 export const STORY_TAGLINE = "From the work itself to the right AI decisions, one factor area at a time.";
-export const STORY_BEATS: Beat<StoryScene>[] = beatsOf(STORY_STEPS, (n) => SCENES[n - 1] ?? [], STORY_TAGLINE);
+/** One continuous picture: the scenes back to back, with no title cards between the areas. */
+export const STORY_BEATS: Beat<StoryScene>[] = scenesOf(STORY_STEPS, (n) => SCENES[n - 1] ?? []);
 export const STORY_SCENES = SCENES.flat();
