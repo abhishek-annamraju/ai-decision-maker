@@ -4,7 +4,7 @@ import { ACT, HOLD, beatsOf, findCue, locate, scene, startsOf, streamMs, titlePl
 import { DEMO_BEATS, DEMO_SCENES, DEMO_STEPS_PLAYED } from "@/lib/demo/script";
 import { budgetCapOf, isAnswered } from "@/lib/flow/questions";
 import { hastyCost, optionMonthly, stackCost, usd } from "@/lib/flow/cost";
-import { DECISIONS, STORY, STORY_BEATS, STORY_GROUPS, STORY_SCENES, STORY_STEPS, stateAfter } from "@/lib/demo/decisions";
+import { CHAT, CUSTOMERS, DECISIONS, INDEX, PRIVATE, PRIVATE_COST, STORY, STORY_BEATS, STORY_GROUPS, STORY_SCENES, STORY_STEPS, stateAfter } from "@/lib/demo/decisions";
 import { UNIVERSAL_DEMO, UNIVERSAL_SCENES } from "@/lib/demo/universal";
 
 describe("demo timeline", () => {
@@ -146,9 +146,21 @@ describe("how Nex decides (/dummy)", () => {
     expect(final.model?.was).toBe("A small language model");
   });
 
-  it("quotes costs the app computes for the notes step", () => {
-    const nano = DEMO_STACK.items[4].options[0];
-    expect(stateAfter(STORY.length).cost?.value).toContain(usd(optionMonthly(nano)));
+  it("quotes costs the app computes, with and without a private model for confidential customers", () => {
+    const data = stateAfter(STORY_GROUPS.indexOf("data") + 1);
+    expect(data.cost?.value).toContain(usd(optionMonthly(CHAT) + optionMonthly(INDEX) + optionMonthly(PRIVATE)));
+    const final = stateAfter(STORY.length);
+    expect(final.cost?.value).toContain(usd(optionMonthly(CHAT) + optionMonthly(INDEX)));
+    expect(final.cost?.was).toContain(usd(PRIVATE_COST));
     for (const s of STORY_SCENES) expect(s.cue).toBeTruthy();
+  });
+
+  it("splits the route by customer once the data area comes in", () => {
+    expect(stateAfter(2).deploy).toBeUndefined();
+    const split = stateAfter(STORY.length).deploy?.split;
+    expect(split).toBeDefined();
+    expect(split!.fine + split!.restricted).toBe(CUSTOMERS.total);
+    expect(split!.restricted).toBe(CUSTOMERS.restricted);
+    expect(stateAfter(STORY.length).deploy?.by).toEqual(["data", "tech"]);
   });
 });

@@ -12,8 +12,9 @@ import {
   GROUP_ICONS,
   STORY,
   STORY_BEATS,
+  STORY_CONTEXT,
   STORY_GROUPS,
-  STORY_STEP,
+  STORY_IDEA,
   STORY_STEPS,
   STORY_TAGLINE,
   factorName,
@@ -40,6 +41,24 @@ interface Line {
   d: string;
   g: FactorGroup;
   key: string;
+}
+
+/** Customers whose tickets may reach a model, and those whose contracts forbid it: a bar, with the counts in words. */
+function CustomerSplit({ fine, restricted }: { fine: number; restricted: number }) {
+  return (
+    <span className="grid gap-1" role="img" aria-label={`${fine} customers may use a model, ${restricted} confidential may not`}>
+      <span aria-hidden="true" className="flex h-2 gap-0.5 overflow-hidden rounded-full">
+        <span className="rounded-l-full" style={{ flex: fine, background: "var(--accent-2)" }} />
+        <span className="min-w-2 rounded-r-full" style={{ flex: restricted, background: "var(--danger)" }} />
+      </span>
+      <span aria-hidden="true" className="flex justify-between gap-1 text-[0.65rem] font-semibold text-muted">
+        <span>{fine} fine</span>
+        <span className="inline-flex items-center gap-0.5">
+          <Icon name="lock" size={10} /> {restricted} confidential
+        </span>
+      </span>
+    </span>
+  );
 }
 
 /**
@@ -95,8 +114,8 @@ function StoryScreen({ s }: { s: StoryScene }) {
     <div ref={root} className="relative mx-auto grid w-full max-w-6xl gap-4">
       <header className="flex flex-wrap items-end justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-xs font-semibold uppercase tracking-wider text-muted">One sub-step of a fictional engineering firm, every factor</p>
-          <h2 className="font-display text-base font-semibold leading-tight sm:text-lg">“{STORY_STEP}”</h2>
+          <p className="text-xs font-semibold uppercase tracking-wider text-muted">{STORY_CONTEXT}</p>
+          <h2 className="font-display text-base font-semibold leading-tight sm:text-lg">“{STORY_IDEA}”</h2>
         </div>
         {active ? (
           <p className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold" style={tint(active.group, 14)}>
@@ -208,6 +227,7 @@ function StoryScreen({ s }: { s: StoryScene }) {
               {d ? (
                 <>
                   <p className={clsx("text-sm font-semibold leading-snug", k === "cost" && "font-mono")}>{d.value}</p>
+                  {d.split && <CustomerSplit {...d.split} />}
                   {fresh && d.was && <p className="text-[0.7rem] text-muted line-through">{d.was}</p>}
                   <p className="line-clamp-3 text-[0.72rem] leading-snug text-muted" title={d.why}>
                     {d.why}
@@ -228,7 +248,7 @@ function StoryScreen({ s }: { s: StoryScene }) {
 
       {final && (
         <NexSays
-          moment={{ emotion: "star", line: "That's how I decide: the work first, then cost, data, risk, tech and people. Every answer keeps its reasons." }}
+          moment={{ emotion: "star", line: "That's how I decide: the work first, then cost, data, risk, tech and people. Confidential customers get their own route." }}
           size={52}
           glow
         />
@@ -256,9 +276,9 @@ export function DecisionStory() {
       cover={{
         icon: "idea",
         title: "How Nex decides",
-        text: `One sub-step, “${STORY_STEP}”, meets the decision factors one area at a time. Watch the seven decisions take shape.`,
+        text: `One idea, “${STORY_IDEA}”, meets the decision factors one area at a time. Watch the seven decisions take shape.`,
       }}
-      endNote="Harbor & Pine Engineering is fictional. Costs are computed by the app from example list prices."
+      endNote="The company is fictional. Costs are computed by the app from example list prices."
       endActions={
         <Link href="/deltek-demo" className="inline-flex min-h-10 items-center rounded-full bg-white px-5 text-sm font-bold text-accent shadow-sm hover:bg-accent-soft">
           See the full demo
