@@ -233,7 +233,7 @@ for (const [tag, viewport] of [['desktop', { width: 1366, height: 768 }], ['mobi
   await page.close();
 }
 
-// /dummy's downloads: both links serve their files, and every carousel slide fits its page.
+// /dummy's downloads: both links serve their files.
 {
   const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
   watch(page);
@@ -243,11 +243,7 @@ for (const [tag, viewport] of [['desktop', { width: 1366, height: 768 }], ['mobi
     const res = await page.request.get(`${fixture}${href}`);
     if (!res.ok() || !(res.headers()['content-type'] ?? '').startsWith(type)) fail(`/dummy: the ${name.toLowerCase()} download should serve ${type}`);
   }
-  await page.goto(`${fixture}/dummy/carousel`);
-  const slides = await page.locator('[data-slide]').count();
-  const over = await page.$$eval('[data-slide] > div', (els) => els.filter((e) => e.scrollHeight > e.clientHeight + 1).length);
-  if (slides < 8 || over) fail(`/dummy carousel: ${slides} slides, ${over} overflowing`);
-  console.log(`/dummy downloads: video and carousel served; carousel has ${slides} slides, all fit`);
+  console.log('/dummy downloads: video and carousel served');
   await page.close();
 }
 

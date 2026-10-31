@@ -526,7 +526,7 @@ function Overlay({
       )}
       <Subtitle key={beatIndex} scene={scene} top={!!box?.low && !captionsBelow} scroller={scroller} />
       {/* For the browser test: whether this moment's target is on screen. */}
-      <span hidden data-demo-cue={scene.cue ? (box ? "found" : "missing") : "none"} data-demo-scene={scene.id} />
+      <span hidden data-demo-cue={scene.cue ? (box ? "found" : "missing") : "none"} data-demo-scene={scene.id} data-demo-ms={scene.ms} />
     </>
   );
 }

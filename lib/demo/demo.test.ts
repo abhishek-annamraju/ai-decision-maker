@@ -4,7 +4,7 @@ import { ACT, HOLD, beatsOf, findCue, locate, scene, startsOf, streamMs, titlePl
 import { DEMO_BEATS, DEMO_SCENES, DEMO_STEPS_PLAYED } from "@/lib/demo/script";
 import { budgetCapOf, isAnswered } from "@/lib/flow/questions";
 import { hastyCost, optionMonthly, stackCost, usd } from "@/lib/flow/cost";
-import { BIDS, DECISIONS, DRAFT, LIBRARY, PRIVATE, PRIVATE_COST, STORY, STORY_BEATS, STORY_FILES, STORY_GROUPS, STORY_SCENES, STORY_STEPS, STORY_TAKEAWAY, SURPRISES, stateAfter } from "@/lib/demo/decisions";
+import { BIDS, DECISIONS, DRAFT, LIBRARY, PRIVATE, PRIVATE_COST, STORY, STORY_BEATS, STORY_FILES, STORY_GROUPS, STORY_SCENES, STORY_STEPS, STORY_TAKEAWAY, stateAfter } from "@/lib/demo/decisions";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { UNIVERSAL_DEMO, UNIVERSAL_SCENES } from "@/lib/demo/universal";
@@ -168,9 +168,8 @@ describe("how Nex decides (/dummy)", () => {
     expect(deploy?.value).toMatch(/secret bids: no AI/);
   });
 
-  it("has three surprises, each one a decision the story makes", () => {
+  it("carries three surprises: no AI for prices, a person signs every answer, no AI for secret bids", () => {
     const final = stateAfter(STORY.length);
-    expect(SURPRISES).toHaveLength(3);
     expect(final.ai?.value).toMatch(/no for prices/);
     expect(final.review?.value).toMatch(/signs off every answer/);
     expect(final.deploy?.value).toMatch(/no AI/);

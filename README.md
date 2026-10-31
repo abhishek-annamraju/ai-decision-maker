@@ -105,9 +105,9 @@ The story is written for a general audience. It opens on a question, "Should AI 
 
 `/dummy` offers two downloads in its header:
 - **Video:** `public/media/how-nex-decides.mp4`, 1920×1080 H.264, about 105 seconds, recorded as the story plays, without the controls, ending on where to try it.
-- **Carousel:** `public/media/how-nex-decides-carousel.pdf`, 11 pages of 1080×1350 (LinkedIn's 4:5 document size): the hook, the idea, one slide per factor area with what it decided, the three surprises, all seven decisions, and the takeaway. Its source is `/dummy/carousel` (not indexed).
+- **Carousel:** `public/media/how-nex-decides-carousel.pdf`, 9 screenshots of the `/dummy` screen itself, one per 1080×1350 page (LinkedIn's 4:5 document size), each taken as its caption finishes: the hook, what each factor area decided (plus the data-and-law question that sets up the twist), and the end.
 
-Both are rendered from the story, so after changing it, render them again and commit the files. This needs a production server and ffmpeg with libx264:
+Both are recorded from the page, so after changing the story or the screen, record them again and commit the files. This needs a production server and ffmpeg with libx264:
 
 ```bash
 npm run build && npm start
@@ -117,7 +117,7 @@ npm run build && npm start
 npm run export:dummy
 ```
 
-The export fails if a carousel slide overflows its page; the unit tests check both files exist.
+The export fails if a moment can't be reached or ends before its screenshot; the unit tests check both files exist.
 
 ## Admin: `/admin`
 

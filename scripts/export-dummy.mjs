@@ -1,6 +1,8 @@
-// Renders the /dummy story into the two LinkedIn files /dummy offers for download:
+// Records the /dummy story into the two LinkedIn files /dummy offers for download:
 //   public/media/how-nex-decides.mp4            the video, 1920×1080, recorded as it plays
-//   public/media/how-nex-decides-carousel.pdf   the carousel, one 1080×1350 page per slide
+//   public/media/how-nex-decides-carousel.pdf   the carousel: screenshots of the screen at its key
+//                                               moments, one 1080×1350 page each
+// Both are the real screen, with the playback controls and download buttons hidden.
 // Needs a running server (npm run build && npm start) and ffmpeg with libx264:
 //   npm run export:dummy -- [http://localhost:3000]
 import { createRequire } from 'node:module';
@@ -13,29 +15,13 @@ const { chromium } = createRequire(import.meta.url)('playwright');
 const base = process.argv[2] ?? 'http://localhost:3000';
 const out = join(process.cwd(), 'public', 'media');
 mkdirSync(out, { recursive: true });
-const browser = await chromium.launch();
 
-// ------------------------------------------------------------------ the carousel
-{
-  const page = await browser.newPage({ viewport: { width: 1080, height: 1350 } });
-  await page.goto(`${base}/dummy/carousel`, { waitUntil: 'networkidle' });
-  await page.evaluate(() => document.fonts.ready);
-  const slides = await page.locator('[data-slide]').count();
-  const over = await page.$$eval('[data-slide] > div', (els) => els.filter((e) => e.scrollHeight > e.clientHeight + 1).map((e) => e.parentElement.dataset.slide));
-  if (over.length) throw new Error(`carousel: slide ${over.join(', ')} overflows its page`);
-  const file = join(out, 'how-nex-decides-carousel.pdf');
-  await page.pdf({ path: file, width: '1080px', height: '1350px', printBackground: true, preferCSSPageSize: true });
-  const pages = (execFileSync('python3', ['-c', `import re,sys;print(len(re.findall(rb"/Type\\s*/Page[^s]", open(sys.argv[1],"rb").read())))`, file]) + '').trim();
-  if (Number(pages) !== slides) throw new Error(`carousel: ${slides} slides but ${pages} PDF pages`);
-  console.log(`carousel: ${slides} slides → ${file} (${Math.round(statSync(file).size / 1024)} KB)`);
-  await page.close();
-}
+/** The moments the carousel shows: the hook, what each area decided (and the twist's question), the end. */
+const SHOTS = ['hook', 'work-decisions', 'cost-decisions', 'data-factors', 'data-decisions', 'risk-decisions', 'tech-decisions', 'people-decisions', 'final'];
 
-// ------------------------------------------------------------------ the video
-{
-  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1.5 });
+/** Opens /dummy paused at its very start, with what a viewer can't use hidden. */
+async function film(page) {
   await page.goto(`${base}/dummy`, { waitUntil: 'networkidle' });
-  // It starts playing on load: pause, go back to the very start, and hide what a viewer can't use.
   await page.getByRole('button', { name: 'Pause' }).click();
   await page.getByRole('button', { name: 'Previous moment' }).click();
   await page.addStyleTag({
@@ -43,6 +29,51 @@ const browser = await chromium.launch();
   });
   await page.evaluate(() => document.fonts.ready);
   await page.waitForTimeout(800);
+}
+/** Space plays and pauses, as long as no button has the focus. */
+async function toggle(page) {
+  await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : null));
+  await page.keyboard.press('Space');
+}
+
+const browser = await chromium.launch();
+
+// ------------------------------------------------------------------ the carousel
+{
+  const page = await browser.newPage({ viewport: { width: 1080, height: 1350 }, deviceScaleFactor: 2 });
+  await film(page);
+  const dir = mkdtempSync(join(tmpdir(), 'dummy-shots-'));
+  const marker = page.locator('[data-demo-scene]');
+  const shots = [];
+  for (const id of SHOTS) {
+    for (let k = 0; k < 30 && (await marker.getAttribute('data-demo-scene')) !== id; k++) {
+      await page.keyboard.press('ArrowRight');
+      await page.waitForTimeout(60);
+    }
+    if ((await marker.getAttribute('data-demo-scene')) !== id) throw new Error(`carousel: never reached “${id}”`);
+    // Play the moment almost to its end, so the caption is complete and the cards have settled.
+    const ms = Number(await marker.getAttribute('data-demo-ms'));
+    await toggle(page);
+    await page.waitForTimeout(ms - 500);
+    await toggle(page);
+    await page.waitForTimeout(300);
+    if ((await marker.getAttribute('data-demo-scene')) !== id) throw new Error(`carousel: “${id}” ended before its screenshot`);
+    const f = join(dir, `${String(shots.length + 1).padStart(2, '0')}.jpg`);
+    await page.screenshot({ path: f, type: 'jpeg', quality: 90 });
+    shots.push(f);
+  }
+  await page.close();
+  // One screenshot per page, 1080×1350 points (2160×2700 pixels at 144 dpi).
+  const file = join(out, 'how-nex-decides-carousel.pdf');
+  execFileSync('python3', ['-I', '-c', 'import sys;from PIL import Image;a=[Image.open(p).convert("RGB") for p in sys.argv[2:]];a[0].save(sys.argv[1],save_all=True,append_images=a[1:],resolution=144)', file, ...shots]);
+  console.log(`carousel: ${shots.length} screenshots → ${file} (${Math.round(statSync(file).size / 1024)} KB)`);
+  rmSync(dir, { recursive: true, force: true });
+}
+
+// ------------------------------------------------------------------ the video
+{
+  const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1.5 });
+  await film(page);
 
   const dir = mkdtempSync(join(tmpdir(), 'dummy-frames-'));
   const frames = [];
@@ -55,8 +86,7 @@ const browser = await chromium.launch();
   });
   await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 92, maxWidth: 1920, maxHeight: 1080, everyNthFrame: 1 });
   await page.waitForTimeout(600);
-  await page.evaluate(() => (document.activeElement instanceof HTMLElement ? document.activeElement.blur() : null));
-  await page.keyboard.press('Space');
+  await toggle(page);
   await page.locator('button[aria-label="Replay"]').waitFor({ state: 'attached', timeout: 240_000 });
   await page.waitForTimeout(1500);
   // The last frame: where to try it, over the finished chart.

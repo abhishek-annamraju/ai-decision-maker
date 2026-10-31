@@ -5,7 +5,7 @@ import { FACTORS, type FactorGroup, type LeverId } from "@/lib/flow/questions";
 import type { StackOption } from "@/lib/flow/schema";
 
 /**
- * /dummy: how Nex decides, as an animated infographic (and a downloadable video and carousel). One
+ * /dummy: how Nex decides, as an animated infographic (and a downloadable video and screenshot carousel). One
  * idea, using AI to answer government bids at a fictional firm, meets the decision factors one area at
  * a time, starting with the work itself, and the seven decisions take shape as each area comes in.
  * Most bids may go to AI; a few hold secret government information, so the plan splits. Captions are
@@ -16,8 +16,7 @@ export const STORY_IDEA = "Use AI to answer our government bids";
 export const STORY_CONTEXT = "A fictional firm that bids for government work · every factor";
 export const STORY_HOOK = "Should AI write your government bid?";
 export const STORY_TAKEAWAY = "Good AI decisions aren’t AI everywhere. They’re the right amount of AI for each part, and none where it doesn’t belong.";
-export const STORY_SITE = "ai-fitment-checker.vercel.app";
-/** The downloads for LinkedIn, rendered from this story by `npm run export:dummy` (see the README). */
+/** The downloads for LinkedIn, recorded from /dummy itself by `npm run export:dummy` (see the README). */
 export const STORY_FILES = { video: "/media/how-nex-decides.mp4", carousel: "/media/how-nex-decides-carousel.pdf" };
 
 /** Bids a year, and how many hold secret government information. */
@@ -201,13 +200,6 @@ export const STORY: StoryStep[] = [
       review: { value: "The bid manager signs off every answer", why: "People decide; AI only drafts." },
     },
   },
-];
-
-/** The three things a general viewer should remember. */
-export const SURPRISES = [
-  { title: "AI never touches the prices", text: "Prices are exact maths. A wrong digit can lose the bid, so rules do it, not AI." },
-  { title: "A person signs every answer", text: "AI drafts and shows its sources. The bid manager decides." },
-  { title: "Secret bids get no AI at all", text: `A private AI for ${BIDS.secret} bids a year would cost ${usd(optionMonthly(PRIVATE))} a month. Cleared staff already write them.` },
 ];
 
 /** Every decision as it stands after the first `n` steps, with the step that last changed it and what it was before. */

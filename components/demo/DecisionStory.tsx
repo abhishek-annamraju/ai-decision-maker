@@ -29,7 +29,7 @@ import { LEVEL_IDS, LEVELS } from "@/lib/levels";
 import { LEVEL_CLASSES } from "@/lib/theme";
 
 /** Each factor area's colour, from the app's tokens; the same areas as the Decision Factor Map. */
-export const TONE: Record<FactorGroup, string> = {
+const TONE: Record<FactorGroup, string> = {
   work: "var(--foreground)",
   cost: "var(--warning)",
   data: "var(--accent-2)",
@@ -37,7 +37,7 @@ export const TONE: Record<FactorGroup, string> = {
   tech: "var(--accent)",
   people: "var(--success)",
 };
-export const tint = (g: FactorGroup, pct: number): CSSProperties => ({ background: `color-mix(in srgb, ${TONE[g]} ${pct}%, var(--surface))` });
+const tint = (g: FactorGroup, pct: number): CSSProperties => ({ background: `color-mix(in srgb, ${TONE[g]} ${pct}%, var(--surface))` });
 
 interface Line {
   d: string;
@@ -46,19 +46,19 @@ interface Line {
 }
 
 /** What may use AI and what may not, as a bar, with both counts in words. */
-export function SplitBar({ s, large }: { s: Split; large?: boolean }) {
+function SplitBar({ s }: { s: Split }) {
   return (
     <span className="grid gap-1" role="img" aria-label={`${s.ok} ${s.okLabel} and ${s.held} ${s.heldLabel} ${s.noun}`}>
-      <span aria-hidden="true" className={clsx("flex gap-0.5 overflow-hidden rounded-full", large ? "h-4" : "h-2")}>
+      <span aria-hidden="true" className="flex h-2 gap-0.5 overflow-hidden rounded-full">
         <span className="rounded-l-full" style={{ flex: s.ok, background: "var(--accent-2)" }} />
         <span className="min-w-2 rounded-r-full" style={{ flex: s.held, background: "var(--danger)" }} />
       </span>
-      <span aria-hidden="true" className={clsx("flex justify-between gap-1 font-semibold text-muted", large ? "text-xl" : "text-[0.65rem]")}>
+      <span aria-hidden="true" className="flex justify-between gap-1 text-[0.65rem] font-semibold text-muted">
         <span>
           {s.ok} {s.okLabel}
         </span>
         <span className="inline-flex items-center gap-0.5">
-          <Icon name="lock" size={large ? 18 : 10} /> {s.held} {s.heldLabel}
+          <Icon name="lock" size={10} /> {s.held} {s.heldLabel}
         </span>
       </span>
     </span>
