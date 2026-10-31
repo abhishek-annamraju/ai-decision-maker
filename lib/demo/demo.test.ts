@@ -4,7 +4,7 @@ import { ACT, HOLD, beatsOf, findCue, locate, scene, startsOf, streamMs, titlePl
 import { DEMO_BEATS, DEMO_SCENES, DEMO_STEPS_PLAYED } from "@/lib/demo/script";
 import { budgetCapOf, isAnswered } from "@/lib/flow/questions";
 import { hastyCost, optionMonthly, stackCost, usd } from "@/lib/flow/cost";
-import { BIDS, DECISIONS, DRAFT, LIBRARY, PRIVATE, PRIVATE_COST, STORY, STORY_BEATS, STORY_FILES, STORY_GROUPS, STORY_SCENES, STORY_STEPS, STORY_TAKEAWAY, stateAfter } from "@/lib/demo/decisions";
+import { BASE_COST, BIDS, DECISIONS, DRAFT, EXTRACT, LIBRARY, PARTS, PRIVATE, PRIVATE_COST, partsAfter, STORY, STORY_BEATS, STORY_FILES, STORY_GROUPS, STORY_SCENES, STORY_STEPS, STORY_TAKEAWAY, stateAfter } from "@/lib/demo/decisions";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { UNIVERSAL_DEMO, UNIVERSAL_SCENES } from "@/lib/demo/universal";
@@ -135,6 +135,7 @@ describe("how Nex decides (/dummy)", () => {
     expect(STORY_BEATS.every((b) => b.kind === "scene")).toBe(true);
     expect(STORY_BEATS).toHaveLength(STORY_SCENES.length);
     expect(STORY_SCENES[0]).toMatchObject({ id: "hook", phase: "intro" });
+    expect(STORY_SCENES[1]).toMatchObject({ id: "split", phase: "intro", cue: '[data-story="parts"]' });
     expect(STORY_SCENES.at(-1)).toMatchObject({ id: "final", caption: STORY_TAKEAWAY });
     for (const s of STORY_SCENES) expect(s.cue).toBeTruthy();
   });
@@ -142,7 +143,7 @@ describe("how Nex decides (/dummy)", () => {
   it("evolves the decisions step by step until all seven are settled", () => {
     expect(Object.keys(stateAfter(0))).toHaveLength(0);
     expect(Object.keys(stateAfter(1))).toEqual(["ai"]);
-    expect(stateAfter(1).ai?.value).toMatch(/no for prices/);
+    expect(stateAfter(1).ai?.value).toMatch(/none for prices/);
     const final = stateAfter(STORY.length);
     expect(Object.keys(final).sort()).toEqual([...DECISIONS].sort());
     // The model is refined three times, remembering what it was: size, then origin, then the named model.
@@ -151,12 +152,28 @@ describe("how Nex decides (/dummy)", () => {
   });
 
   it("quotes costs the app computes, with and without a private AI for the secret bids", () => {
-    const base = optionMonthly(DRAFT) + optionMonthly(LIBRARY);
+    const base = optionMonthly(DRAFT) + optionMonthly(LIBRARY) + optionMonthly(EXTRACT);
     expect(stateAfter(2).cost?.value).toContain(usd(base));
     expect(stateAfter(STORY_GROUPS.indexOf("data") + 1).cost?.value).toContain(usd(base + optionMonthly(PRIVATE)));
     const final = stateAfter(STORY.length);
     expect(final.cost?.value).toContain(usd(base));
     expect(final.cost?.was).toContain(usd(PRIVATE_COST));
+  });
+
+  it("splits the idea into sub-parts, each with its own level of AI and cost, summing to the total", () => {
+    // Before the work itself is weighed, nothing is settled; after it, every part has a level.
+    expect(partsAfter(0).parts.every((p) => p.level === null && p.cost === null)).toBe(true);
+    const work = partsAfter(1).parts;
+    expect(work.map((p) => p.level)).toEqual(PARTS.map((p) => p.level));
+    expect(work.filter((p) => p.level === "llm")).toHaveLength(1);
+    expect(work.find((p) => /price/.test(p.name))?.level).toBe("none");
+    // Cost prices each part; the parts add up to the cost decision, with and without the private AI.
+    const sum = (n: number) => partsAfter(n).parts.reduce((t, p) => t + (p.cost ?? 0), 0);
+    expect(sum(2)).toBeCloseTo(BASE_COST);
+    expect(stateAfter(2).cost?.value).toContain(usd(sum(2)));
+    expect(sum(3)).toBeCloseTo(PRIVATE_COST);
+    expect(sum(STORY.length)).toBeCloseTo(BASE_COST);
+    expect(partsAfter(STORY.length).parts.filter((p) => p.cost === 0)).toHaveLength(PARTS.filter((p) => !p.option).length);
   });
 
   it("splits normal and secret bids once data and law come in, and keeps AI away from the secret ones", () => {
@@ -170,7 +187,7 @@ describe("how Nex decides (/dummy)", () => {
 
   it("carries three surprises: no AI for prices, a person signs every answer, no AI for secret bids", () => {
     const final = stateAfter(STORY.length);
-    expect(final.ai?.value).toMatch(/no for prices/);
+    expect(final.ai?.value).toMatch(/none for prices/);
     expect(final.review?.value).toMatch(/signs off every answer/);
     expect(final.deploy?.value).toMatch(/no AI/);
   });

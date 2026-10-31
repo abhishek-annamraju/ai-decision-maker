@@ -3,6 +3,7 @@ import { scene, scenesOf, type Beat, type PlayerStep, type Scene } from "@/lib/d
 import { optionMonthly, usd } from "@/lib/flow/cost";
 import { FACTORS, type FactorGroup, type LeverId } from "@/lib/flow/questions";
 import type { StackOption } from "@/lib/flow/schema";
+import type { Level } from "@/lib/levels";
 
 /**
  * /dummy: how Nex decides, as an animated infographic (and a downloadable video and screenshot carousel). One
@@ -70,11 +71,19 @@ export interface Change {
   why: string;
   split?: Split;
 }
+/** What an area settles about one sub-part: its level of AI, its monthly cost, a short note. */
+export interface PartChange {
+  level?: Level;
+  cost?: number;
+  note?: string | null;
+}
 export interface StoryStep {
   group: FactorGroup;
   /** What each factor in the area says for this idea. */
   factors: { lever: LeverId; note: string }[];
   changes: Partial<Record<DecisionKey, Change>>;
+  /** What it settles about the sub-parts, by index into PARTS. */
+  parts?: Record<number, PartChange>;
 }
 
 // ------------------------------------------------------------------ the options, priced by the app
@@ -107,6 +116,18 @@ export const LIBRARY: StackOption = {
   usdPerMonthFixed: 60,
   infraNote: "Managed search index",
 };
+export const EXTRACT: StackOption = {
+  ...none,
+  model: "Document text extraction",
+  kind: "Classic ML (document reading)",
+  when: "Every page of every tender, as it arrives.",
+  hosting: "Amazon Textract, US region",
+  deployment: "managed",
+  build: "ready",
+  why: "Pulls the questions and tables out of the tender's PDFs.",
+  runsPerMonth: 500,
+  usdPerRunOther: 0.0015,
+};
 /** What secret bids would need if they had to use AI anyway. */
 export const PRIVATE: StackOption = {
   ...none,
@@ -120,18 +141,35 @@ export const PRIVATE: StackOption = {
   usdPerMonthFixed: 2900,
   infraNote: "Dedicated GPU server, always on",
 };
-export const BASE_COST = optionMonthly(DRAFT) + optionMonthly(LIBRARY);
+/**
+ * The idea, split into sub-parts. Each gets its own level of AI and its own cost: the total is
+ * their sum, so only the parts that need a model pay for one.
+ */
+export const PARTS: { name: string; spoken?: string; level: Level; option: StackOption | null }[] = [
+  { name: "Pull the questions out of the tender", spoken: "reading the tender", level: "ml", option: EXTRACT },
+  { name: "Find the best past answers", spoken: "searching past bids", level: "ml", option: LIBRARY },
+  { name: "Draft each answer", spoken: "drafting", level: "llm", option: DRAFT },
+  { name: "Fill in the price sheet", level: "none", option: null },
+  { name: "Check and sign off", level: "none", option: null },
+  { name: "Assemble the final document", level: "automation", option: null },
+];
+const DRAFTING = PARTS.findIndex((p) => p.option === DRAFT);
+const partCost = (p: (typeof PARTS)[number]) => (p.option ? optionMonthly(p.option) : 0);
+export const BASE_COST = PARTS.reduce((t, p) => t + partCost(p), 0);
 export const PRIVATE_COST = BASE_COST + optionMonthly(PRIVATE);
 
 const split: Split = { ok: normal, held: BIDS.secret, okLabel: "normal", heldLabel: "secret", noun: "bids a year" };
+const withModel = PARTS.filter((p) => p.level === "ml" || p.level === "llm").length;
+const free = PARTS.filter((p) => !p.option).length;
 
 export const STORY: StoryStep[] = [
   {
     group: "work",
-    factors: [{ lever: "other", note: "Find past answers, write new ones, fill in the price sheet" }],
+    factors: [{ lever: "other", note: `${PARTS.length} sub-parts, from reading the tender to the final document` }],
     changes: {
-      ai: { value: "Yes for writing, no for prices", why: "Finding past answers is search, writing needs a language model, and prices are exact maths." },
+      ai: { value: `For ${withModel} of ${PARTS.length} sub-parts; none for prices`, why: "Classic ML reads the tender and finds past answers, a language model drafts; prices and sign-off need no AI." },
     },
+    parts: Object.fromEntries(PARTS.map((p, i) => [i, { level: p.level }])),
   },
   {
     group: "cost",
@@ -143,8 +181,9 @@ export const STORY: StoryStep[] = [
     ],
     changes: {
       model: { value: "A strong writing model", why: "At this volume even a top model costs little next to one contract." },
-      cost: { value: `About ${usd(BASE_COST)} a month`, why: `${ANSWERS} answers a month on a strong model, plus a ${usd(optionMonthly(LIBRARY))} search of past bids.` },
+      cost: { value: `About ${usd(BASE_COST)} a month`, why: `The sum of the sub-parts: only ${PARTS.length - free} of ${PARTS.length} cost anything.` },
     },
+    parts: Object.fromEntries(PARTS.map((p, i) => [i, { cost: partCost(p) }])),
   },
   {
     group: "data",
@@ -160,6 +199,7 @@ export const STORY: StoryStep[] = [
       compliance: { value: "US-only data, approved AI only", why: "Government rules on where data may go and whose AI may read it." },
       cost: { value: `About ${usd(PRIVATE_COST)} a month`, why: `A private AI just for the secret bids adds ${usd(optionMonthly(PRIVATE))} a month.` },
     },
+    parts: { [DRAFTING]: { cost: partCost(PARTS[DRAFTING]) + optionMonthly(PRIVATE), note: "+ private AI for secret bids" } },
   },
   {
     group: "risk",
@@ -170,7 +210,7 @@ export const STORY: StoryStep[] = [
     ],
     changes: {
       review: { value: "A person checks every answer", why: "A wrong claim can disqualify the bid, or bind you to something you can't deliver." },
-      ai: { value: "Yes for writing, with sources; no for prices", why: "Every drafted answer shows which past bid it came from." },
+      ai: { value: `For ${withModel} of ${PARTS.length} sub-parts, with sources; none for prices`, why: "Every drafted answer shows which past bid it came from." },
       compliance: { value: "US-only, approved AI, every claim sourced", why: "Reviewers and auditors can trace each claim back." },
     },
   },
@@ -199,8 +239,24 @@ export const STORY: StoryStep[] = [
       cost: { value: `${usd(BASE_COST)} a month`, why: `No ${usd(optionMonthly(PRIVATE))}/month private AI for ${BIDS.secret} bids a year.` },
       review: { value: "The bid manager signs off every answer", why: "People decide; AI only drafts." },
     },
+    parts: { [DRAFTING]: { cost: partCost(PARTS[DRAFTING]), note: "secret bids: written by staff" } },
   },
 ];
+
+/** Each sub-part as it stands after the first `n` steps, and which ones step `n` itself changed. */
+export function partsAfter(n: number) {
+  const parts = PARTS.map((p) => ({ name: p.name, level: null as Level | null, cost: null as number | null, note: null as string | null }));
+  STORY.slice(0, n).forEach((s) => {
+    for (const [i, c] of Object.entries(s.parts ?? {})) {
+      const p = parts[Number(i)];
+      if (c.level !== undefined) p.level = c.level;
+      if (c.cost !== undefined) p.cost = c.cost;
+      if (c.note !== undefined) p.note = c.note;
+    }
+  });
+  const changed = new Set(Object.keys(STORY[n - 1]?.parts ?? {}).map(Number));
+  return { parts, changed };
+}
 
 /** Every decision as it stands after the first `n` steps, with the step that last changed it and what it was before. */
 export function stateAfter(n: number) {
@@ -243,15 +299,33 @@ export const STORY_STEPS: PlayerStep[] = [
 /** "intro" shows the idea and seven open decisions; "factors" lights an area; "decisions" applies its changes. */
 export type StoryScene = Scene & { step: number; phase: "intro" | "factors" | "decisions" | "final" };
 
+const priced = PARTS.filter((p) => p.option)
+  .sort((a, b) => partCost(b) - partCost(a))
+  .map((p) => `${p.spoken} ${usd(partCost(p))}`);
+
 const SCENES: StoryScene[][] = [
   [
-    { ...scene("hook", "spotlight", `Your firm has two weeks to answer a 200-question government bid. ${STORY_HOOK} Seven decisions, one area at a time.`, '[data-story="idea"]'), step: 1, phase: "intro" },
-    { ...scene("work-factors", "spotlight", "Start with the work itself. A bid means finding past answers, writing new ones, and filling in the price sheet.", '[data-group="work"]'), step: 1, phase: "factors" },
-    { ...scene("work-decisions", "point", "Surprise one: AI writes, but it never touches the prices. Those are exact numbers, and a wrong digit can lose the bid.", '[data-decision="ai"]'), step: 1, phase: "decisions" },
+    { ...scene("hook", "spotlight", `Your firm has two weeks to answer a 200-question government bid. ${STORY_HOOK}`, '[data-story="idea"]'), step: 1, phase: "intro" },
+    {
+      ...scene("split", "spotlight", `AI isn't one big switch. First, the idea is split into ${PARTS.length} sub-parts, and each one gets its own decision.`, '[data-story="parts"]'),
+      step: 1,
+      phase: "intro",
+    },
+    { ...scene("work-factors", "spotlight", "Start with the work itself: reading the tender, finding past answers, drafting, pricing, signing off, assembling.", '[data-group="work"]'), step: 1, phase: "factors" },
+    {
+      ...scene("work-decisions", "point", `Each sub-part gets the level of AI it needs. Only one needs a language model: drafting. The prices get none, because a wrong digit can lose the bid.`, '[data-story="parts"]'),
+      step: 1,
+      phase: "decisions",
+    },
   ],
   [
     { ...scene("cost-factors", "spotlight", `Cost: about ${BIDS.total} bids a year, roughly ${ANSWERS} answers a month. Small volume, big stakes.`, '[data-group="cost"]'), step: 2, phase: "factors" },
-    { ...scene("cost-decisions", "point", `So quality beats price: a strong writing model, still only about ${usd(BASE_COST)} a month.`, '[data-decision="model"]'), step: 2, phase: "decisions" },
+    { ...scene("cost-decisions", "point", "So quality beats price: drafting gets a strong writing model.", '[data-decision="model"]'), step: 2, phase: "decisions" },
+    {
+      ...scene("cost-parts", "spotlight", `Then each sub-part is priced on its own: ${priced.join(", ")}. The other ${free} cost nothing. Total: about ${usd(BASE_COST)} a month.`, '[data-story="parts"]'),
+      step: 2,
+      phase: "decisions",
+    },
   ],
   [
     {
@@ -263,7 +337,7 @@ const SCENES: StoryScene[][] = [
       ...scene(
         "data-decisions",
         "point",
-        `So the answer splits. Normal bids go to AI in a US cloud the government approves. A private AI just for the secret ones would cost ${usd(PRIVATE_COST)} a month.`,
+        `So the answer splits. Normal bids go to AI in a US cloud the government approves. A private AI just for drafting the secret ones would cost ${usd(PRIVATE_COST)} a month.`,
         '[data-decision="deploy"]'
       ),
       step: 3,
@@ -272,7 +346,7 @@ const SCENES: StoryScene[][] = [
   ],
   [
     { ...scene("risk-factors", "spotlight", "Quality and risk: one wrong claim can disqualify a bid, or bind you to something you can't deliver.", '[data-group="risk"]'), step: 4, phase: "factors" },
-    { ...scene("risk-decisions", "point", "Surprise two: a person checks every answer, and each one shows which past bid it came from.", '[data-decision="review"]'), step: 4, phase: "decisions" },
+    { ...scene("risk-decisions", "point", "So a person checks every answer, and each one shows which past bid it came from.", '[data-decision="review"]'), step: 4, phase: "decisions" },
   ],
   [
     { ...scene("tech-factors", "spotlight", "Tech: the firm already runs on Amazon's US cloud, and the AI models there are approved.", '[data-group="tech"]'), step: 5, phase: "factors" },
@@ -281,7 +355,7 @@ const SCENES: StoryScene[][] = [
   [
     { ...scene("people-factors", "spotlight", "People: a bid team of five, with cleared staff who already write the secret bids.", '[data-group="people"]'), step: 6, phase: "factors" },
     {
-      ...scene("people-decisions", "point", `Surprise three: the secret bids get no AI at all. Cleared staff keep writing them, and the cost drops back to ${usd(BASE_COST)} a month.`, '[data-decision="deploy"]'),
+      ...scene("people-decisions", "point", `So the secret bids get no AI at all. Cleared staff keep writing them, and the cost drops back to ${usd(BASE_COST)} a month.`, '[data-decision="deploy"]'),
       step: 6,
       phase: "decisions",
     },

@@ -19,11 +19,13 @@ import {
   STORY_STEPS,
   STORY_TAGLINE,
   factorName,
+  partsAfter,
   stateAfter,
   type DecisionKey,
   type Split,
   type StoryScene,
 } from "@/lib/demo/decisions";
+import { usd } from "@/lib/flow/cost";
 import { GROUP_NAMES, type FactorGroup } from "@/lib/flow/questions";
 import { LEVEL_IDS, LEVELS } from "@/lib/levels";
 import { LEVEL_CLASSES } from "@/lib/theme";
@@ -75,7 +77,10 @@ function StoryScreen({ s }: { s: StoryScene }) {
   const step = s.step;
   const final = s.phase === "final";
   const active = final || s.phase === "intro" ? null : STORY[step - 1];
-  const shown = stateAfter(final ? STORY.length : s.phase === "decisions" ? step : step - 1);
+  const upTo = final ? STORY.length : s.phase === "decisions" ? step : step - 1;
+  const shown = stateAfter(upTo);
+  const { parts, changed: freshParts } = partsAfter(upTo);
+  const priced = parts.every((p) => p.cost !== null);
   const changed = new Set<DecisionKey>(active ? (Object.keys(active.changes) as DecisionKey[]) : []);
   const root = useRef<HTMLDivElement>(null);
   const [lines, setLines] = useState<Line[]>([]);
@@ -131,6 +136,52 @@ function StoryScreen({ s }: { s: StoryScene }) {
           </p>
         )}
       </header>
+
+      {/* The idea in sub-parts: each gets its own level of AI and its own cost, and the total is their sum. */}
+      <div data-story="parts" className="grid gap-1.5">
+        <p className="flex flex-wrap items-baseline justify-between gap-x-3 text-xs font-semibold uppercase tracking-wider text-muted">
+          <span>The idea, in {parts.length} sub-parts</span>
+          {priced && (
+            <span className="font-mono normal-case tracking-normal text-foreground">
+              Total {usd(parts.reduce((t, p) => t + (p.cost ?? 0), 0))} a month
+            </span>
+          )}
+        </p>
+        <ol aria-label="Sub-parts of the idea" className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6">
+          {parts.map((p, i) => {
+            const fresh = !final && s.phase === "decisions" && freshParts.has(i);
+            return (
+              <li
+                key={p.name}
+                aria-live="polite"
+                className={clsx(
+                  "grid content-start gap-1.5 rounded-xl border bg-surface px-2.5 py-2 transition duration-500 motion-reduce:transition-none",
+                  fresh && "border-accent shadow-md"
+                )}
+              >
+                <p className="text-[0.72rem] font-semibold leading-snug">
+                  <span className="mr-1 text-muted tabular-nums">{i + 1}</span>
+                  {p.name}
+                </p>
+                <p className="flex flex-wrap items-center justify-between gap-1">
+                  {p.level ? (
+                    <span className="inline-flex items-center gap-1 text-[0.68rem] font-semibold">
+                      <span aria-hidden="true" className={clsx("grid size-4 place-items-center rounded text-white", LEVEL_CLASSES[p.level].solid)}>
+                        <Icon name={LEVELS[p.level].icon} size={10} />
+                      </span>
+                      {LEVELS[p.level].name}
+                    </span>
+                  ) : (
+                    <span className="rounded-full border border-dashed px-1.5 text-[0.66rem] text-muted">Level of AI?</span>
+                  )}
+                  {p.cost !== null && <span className="font-mono text-[0.68rem] font-semibold">{usd(p.cost)}/mo</span>}
+                </p>
+                {p.note && <p className="text-[0.64rem] leading-snug text-muted">{p.note}</p>}
+              </li>
+            );
+          })}
+        </ol>
+      </div>
 
       {/* The factor areas, in the order they come in. */}
       <ol data-story="groups" aria-label="Factor areas" className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">
@@ -252,7 +303,7 @@ function StoryScreen({ s }: { s: StoryScene }) {
 
       {final && (
         <NexSays
-          moment={{ emotion: "star", line: "No AI for the prices or the secret bids, and a person signs every answer. That's the right amount of AI." }}
+          moment={{ emotion: "star", line: "AI only for the sub-parts that need it: none for the prices or the secret bids, and a person signs every answer." }}
           size={52}
           glow
         />

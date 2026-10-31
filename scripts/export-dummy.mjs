@@ -16,8 +16,8 @@ const base = process.argv[2] ?? 'http://localhost:3000';
 const out = join(process.cwd(), 'public', 'media');
 mkdirSync(out, { recursive: true });
 
-/** The moments the carousel shows: the hook, what each area decided (and the twist's question), the end. */
-const SHOTS = ['hook', 'work-decisions', 'cost-decisions', 'data-factors', 'data-decisions', 'risk-decisions', 'tech-decisions', 'people-decisions', 'final'];
+/** The moments the carousel shows: the hook, the split into sub-parts, what each area decided (and the twist's question), the end. */
+const SHOTS = ['hook', 'split', 'work-decisions', 'cost-parts', 'data-factors', 'data-decisions', 'risk-decisions', 'tech-decisions', 'people-decisions', 'final'];
 
 /** Opens /dummy paused at its very start, with what a viewer can't use hidden. */
 async function film(page) {
