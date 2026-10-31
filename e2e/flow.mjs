@@ -246,7 +246,7 @@ for (const [tag, viewport] of [['desktop', { width: 1366, height: 768 }], ['mobi
   console.log('/dummy downloads: videos and carousel served');
   // Recording mode: a title card first, no controls or buttons, and Space still plays and pauses.
   await page.goto(`${fixture}/dummy?speed=2`);
-  await page.getByText('Should AI write our government bids?').waitFor({ timeout: 10_000 });
+  await page.getByText('Where does AI belong, and which AI?', { exact: true }).waitFor({ timeout: 10_000 });
   if (await page.getByRole('group', { name: 'Playback' }).isVisible()) fail('/dummy?speed=2: the controls should be hidden');
   if (await page.getByRole('link', { name: /Download the/ }).count()) fail('/dummy?speed=2: the download buttons should be hidden');
   if ((await page.locator('[data-demo-scene]').getAttribute('data-demo-scene')) !== 'title-card') fail('/dummy?speed=2: should open on the title card');

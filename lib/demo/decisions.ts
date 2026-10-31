@@ -15,7 +15,7 @@ import type { Level } from "@/lib/levels";
 
 export const STORY_IDEA = "Use AI to answer our government bids";
 export const STORY_CONTEXT = "A fictional firm that bids for government work · every factor";
-export const STORY_HOOK = "Should AI write your government bid?";
+export const STORY_HOOK = "Where does AI belong, and which AI?";
 export const STORY_TAKEAWAY = "Good AI decisions aren’t AI everywhere. They’re the right amount of AI for each part, and none where it doesn’t belong.";
 /** The downloads for LinkedIn, recorded from /dummy itself by `npm run export:dummy` (see the README). */
 export const STORY_FILES = {
@@ -312,7 +312,7 @@ const priced = PARTS.filter((p) => p.option)
 
 const SCENES: StoryScene[][] = [
   [
-    { ...scene("hook", "spotlight", `Your firm has two weeks to answer a 200-question government bid. ${STORY_HOOK}`, '[data-story="idea"]'), step: 1, phase: "intro" },
+    { ...scene("hook", "spotlight", `A 200-question government bid, due in two weeks. ${STORY_HOOK}`, '[data-story="idea"]'), step: 1, phase: "intro" },
     {
       ...scene("split", "spotlight", `AI isn't one big switch. First, the idea is split into ${PARTS.length} sub-parts, and each one gets its own decision.`, '[data-story="parts"]'),
       step: 1,
@@ -374,7 +374,7 @@ export const STORY_TAGLINE = "How to decide the right amount of AI, one factor a
 
 /** The recording's cards, shown only when a speed is chosen (see storyBeats). */
 export const STORY_CARDS = {
-  title: { headline: "Should AI write our government bids?", sub: "Let's decide the right amount of AI, one factor at a time." },
+  title: { headline: STORY_HOOK, sub: "How to decide, part by part, one factor at a time." },
   end: {
     headline: "Good AI decisions aren't AI everywhere. They're the right amount for each part.",
     cta: "Try it on your own idea",
